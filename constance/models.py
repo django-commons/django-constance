@@ -16,3 +16,11 @@ class Constance(models.Model):
 
     def __str__(self):
         return self.key
+
+
+class Config(Constance):
+    class Meta:
+        proxy = True
+        verbose_name_plural = _("config")
+        # Constance declares the change_config and view_config permissions.
+        default_permissions = ()

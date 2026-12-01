@@ -6,7 +6,6 @@ from operator import itemgetter
 
 from django import forms
 from django import get_version
-from django.apps import apps
 from django.contrib import admin
 from django.contrib import messages
 from django.contrib.admin.models import CHANGE
@@ -24,6 +23,7 @@ from django.utils.translation import gettext_lazy as _
 from . import LazyConfig
 from . import settings
 from .forms import ConstanceForm
+from .models import Config
 from .utils import get_values
 
 config = LazyConfig()
@@ -33,12 +33,8 @@ class ConstanceAdmin(admin.ModelAdmin):
     change_list_template = "admin/constance/change_list.html"
     change_list_form = ConstanceForm
 
-    def __init__(self, model, admin_site):
-        model._meta.concrete_model = Config
-        super().__init__(model, admin_site)
-
     def get_urls(self):
-        info = f"{self.model._meta.app_label}_{self.model._meta.module_name}"
+        info = f"{self.opts.app_label}_{self.opts.model_name}"
         return [
             path("", self.admin_site.admin_view(self.changelist_view), name=f"{info}_changelist"),
             path("", self.admin_site.admin_view(self.changelist_view), name=f"{info}_add"),
@@ -181,7 +177,7 @@ class ConstanceAdmin(admin.ModelAdmin):
         if not self.has_view_or_change_permission(request):
             raise PermissionDenied
 
-        ct = ContentType.objects.get_for_model(self.model)
+        ct = ContentType.objects.get_for_model(self.model, for_concrete_model=False)
         action_list = (
             LogEntry.objects.filter(
                 content_type=ct,
@@ -222,7 +218,7 @@ class ConstanceAdmin(admin.ModelAdmin):
         Uses the standard Django JSON change_message format so that
         LogEntry.get_change_message() can interpret it correctly.
         """
-        ct = ContentType.objects.get_for_model(self.model)
+        ct = ContentType.objects.get_for_model(self.model, for_concrete_model=False)
         change_message = json.dumps([{"changed": {"fields": changed_fields}}])
         LogEntry.objects.create(
             user_id=request.user.pk,
@@ -250,36 +246,4 @@ class ConstanceAdmin(admin.ModelAdmin):
         return super().has_change_permission(request, obj)
 
 
-class Config:
-    class Meta:
-        app_label = "constance"
-        object_name = "Config"
-        concrete_model = None
-        model_name = module_name = "config"
-        verbose_name_plural = _("config")
-        abstract = False
-        swapped = False
-        is_composite_pk = False
-
-        def get_ordered_objects(self):
-            return False
-
-        def get_change_permission(self):
-            return f"change_{self.model_name}"
-
-        @property
-        def app_config(self):
-            return apps.get_app_config(self.app_label)
-
-        @property
-        def label(self):
-            return f"{self.app_label}.{self.object_name}"
-
-        @property
-        def label_lower(self):
-            return f"{self.app_label}.{self.model_name}"
-
-    _meta = Meta()
-
-
-admin.site.register([Config], ConstanceAdmin)
+admin.site.register(Config, ConstanceAdmin)
