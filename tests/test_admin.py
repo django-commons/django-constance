@@ -9,6 +9,8 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.template.defaultfilters import linebreaksbr
 from django.test import RequestFactory
@@ -20,6 +22,7 @@ from django.utils.translation import gettext_lazy as _
 from constance import settings
 from constance.admin import Config
 from constance.forms import ConstanceForm
+from constance.test import override_config
 from constance.utils import get_values
 
 
@@ -34,9 +37,6 @@ class TestAdmin(TestCase):
         self.normaluser.is_staff = True
         self.normaluser.save()
         self.options = admin.site._registry[self.model]
-        # Clear ContentType cache to avoid stale content_type_id references
-        # across tests wrapped in transactions.
-        ContentType.objects.clear_cache()
 
     def test_changelist(self):
         self.client.login(username="admin", password="nimda")
@@ -456,7 +456,7 @@ class TestAdmin(TestCase):
 
     def test_history_view(self):
         """Test that the history view renders and shows LogEntry records."""
-        ct = ContentType.objects.get_for_model(self.model)
+        ct = ContentType.objects.get_by_natural_key("constance", "config")
         LogEntry.objects.create(
             user_id=self.superuser.pk,
             content_type_id=ct.pk,
@@ -475,9 +475,48 @@ class TestAdmin(TestCase):
         self.assertIn("INT_VALUE", content)
         self.assertIn("History", content)
 
+    @mock.patch("constance.settings.CONFIG", {"INT_VALUE": (1, "some int")})
+    @override_config(INT_VALUE=1)
+    def test_config_history_survives_remove_stale_contenttypes(self):
+        changelist_url = reverse("admin:constance_config_changelist")
+        request = self.rf.get(changelist_url)
+        request.user = self.superuser
+        form = self.options.changelist_view(request).context_data["form"]
+
+        request = self.rf.post(changelist_url, {"INT_VALUE": 42, "version": form["version"].value()})
+        request.user = self.superuser
+        request._dont_enforce_csrf_checks = True
+        with mock.patch("django.contrib.messages.add_message"):
+            response = self.options.changelist_view(request)
+        self.assertIsInstance(response, HttpResponseRedirect)
+        self.assertEqual(get_values()["INT_VALUE"], 42)
+
+        history_request = self.rf.get(reverse("admin:constance_config_history"))
+        history_request.user = self.superuser
+        self.assertContains(self.options.history_view(history_request), "Changed INT_VALUE.", count=1)
+
+        call_command("remove_stale_contenttypes", interactive=False)
+
+        history = self.options.history_view(history_request)
+        self.assertContains(history, "Changed INT_VALUE.", count=1)
+        (entry,) = history.context_data["action_list"]
+        self.assertEqual(entry.get_admin_url(), reverse("admin:constance_config_change", args=["Config"]))
+
+    def test_log_config_change_after_rollback(self):
+        request = self.rf.post(reverse("admin:constance_config_changelist"))
+        request.user = self.superuser
+        with transaction.atomic():
+            self.options._log_config_change(request, ["INT_VALUE"])
+            transaction.set_rollback(True)
+
+        self.options._log_config_change(request, ["STRING_VALUE"])
+        entry = LogEntry.objects.select_related("content_type").get()
+        self.assertEqual(entry.content_type.natural_key(), ("constance", "config"))
+        self.assertEqual(entry.get_change_message(), "Changed STRING_VALUE.")
+
     def test_history_view_fetches_users_with_entries(self):
         """Test that the history view loads each entry's user in the same query."""
-        ct = ContentType.objects.get_for_model(self.model)
+        ct = ContentType.objects.get_by_natural_key("constance", "config")
         editor = User.objects.create_user("editor", "editor@example.com", "editor")
         for user in (self.superuser, editor):
             LogEntry.objects.create(
