@@ -39,7 +39,8 @@ class MemoryBackend(Backend):
         with self._lock:
             old_value = self._storage.get(key)
             self._storage[key] = value
-            signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
+        # Send outside the lock so receivers can read config without deadlocking.
+        signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
 
     async def aset(self, key, value):
         # Memory operations are fast enough that we don't need true async here

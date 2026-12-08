@@ -1,7 +1,10 @@
+from threading import Thread
+
 from django.test import TestCase
 from django.test import TransactionTestCase
 
 from constance import settings
+from constance import signals
 from constance.base import Config
 from tests.storage import StorageTestsMixin
 
@@ -20,6 +23,25 @@ class TestMemory(StorageTestsMixin, TestCase):
     def test_mget_empty_keys(self):
         result = self.config._backend.mget([])
         self.assertEqual(result, {})
+
+    def test_config_updated_receiver_can_read_config(self):
+        seen = []
+
+        def receiver(sender, key, **kwargs):
+            if key == "INT_VALUE":
+                seen.append(self.config.STRING_VALUE)
+
+        signals.config_updated.connect(receiver)
+        self.addCleanup(signals.config_updated.disconnect, receiver)
+
+        # A receiver that reads config used to deadlock on the backend lock; run in a thread so a regression fails
+        # instead of hanging the suite.
+        thread = Thread(target=setattr, args=(self.config, "INT_VALUE", 2), daemon=True)
+        thread.start()
+        thread.join(timeout=5)
+
+        self.assertFalse(thread.is_alive(), "config_updated receiver deadlocked reading config")
+        self.assertEqual(seen, ["Hello world"])
 
 
 class TestMemoryAsync(TransactionTestCase):
