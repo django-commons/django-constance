@@ -85,10 +85,13 @@ class RedisBackend(Backend):
         values = await self._ard.mget(prefixed_keys)
         return {key: loads(value) for key, value in zip(keys, values, strict=False) if value}
 
+    def _notify_update(self, key, old_value, new_value):
+        signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=new_value)
+
     def set(self, key, value):
         old_value = self.get(key)
         self._rd.set(self.add_prefix(key), dumps(value))
-        signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
+        self._notify_update(key, old_value, value)
 
     async def _aset_internal(self, key, value, old_value):
         """
@@ -97,7 +100,7 @@ class RedisBackend(Backend):
         """
         self._check_async_support()
         await self._ard.set(self.add_prefix(key), dumps(value))
-        signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
+        self._notify_update(key, old_value, value)
 
     async def aset(self, key, value):
         old_value = await self.aget(key)
@@ -160,10 +163,13 @@ class CachingRedisBackend(RedisBackend):
 
         return value[1]
 
+    def _notify_update(self, key, old_value, new_value):
+        self._cache_value(key, new_value)
+        super()._notify_update(key, old_value, new_value)
+
     def set(self, key, value):
         with self._lock:
             super().set(key, value)
-            self._cache_value(key, value)
 
     async def aset(self, key, value):
         async with self._get_async_lock():
@@ -171,7 +177,6 @@ class CachingRedisBackend(RedisBackend):
             old_value = await self._aget_unlocked(key)
             # Use internal method to avoid lock recursion (super().aset calls self.aget)
             await self._aset_internal(key, value, old_value)
-            self._cache_value(key, value)
 
     def mget(self, keys):
         if not keys:

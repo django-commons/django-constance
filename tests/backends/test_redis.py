@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.test import TransactionTestCase
 
 from constance import settings
+from constance import signals
 from constance.backends.redisd import RedisBackend
 from constance.base import Config
 from tests.storage import StorageTestsMixin
@@ -34,6 +35,19 @@ class TestCachingRedis(TestRedis):
     def test_mget_empty_keys(self):
         result = self.config._backend.mget([])
         self.assertEqual(result, {})
+
+    def test_config_updated_receiver_reads_new_value(self):
+        self.config.INT_VALUE = 1
+        seen = []
+
+        def receiver(sender, key, old_value, new_value, **kwargs):
+            seen.append((old_value, new_value, getattr(self.config, key)))
+
+        signals.config_updated.connect(receiver)
+        self.addCleanup(signals.config_updated.disconnect, receiver)
+
+        self.config.INT_VALUE = 2
+        self.assertEqual(seen, [(1, 2, 2)])
 
 
 class TestRedisAsync(TransactionTestCase):
@@ -137,6 +151,19 @@ class TestCachingRedisAsync(TransactionTestCase):
         # Verify cache is updated
         self.assertIn("INT_VALUE", self.config._backend._cache)
         self.assertEqual(self.config._backend._cache["INT_VALUE"][1], 55)
+
+    async def test_aset_updates_cache_even_if_receiver_raises(self):
+        await self.config.aset("INT_VALUE", 1)
+
+        def receiver(sender, **kwargs):
+            raise RuntimeError("receiver failed")
+
+        signals.config_updated.connect(receiver)
+        self.addCleanup(signals.config_updated.disconnect, receiver)
+
+        with self.assertRaisesRegex(RuntimeError, "receiver failed"):
+            await self.config.aset("INT_VALUE", 2)
+        self.assertEqual(await self.config.INT_VALUE, 2)
 
     async def test_amget_returns_empty_for_no_keys(self):
         result = await self.config._backend.amget([])
