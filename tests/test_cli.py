@@ -131,6 +131,19 @@ class CliTestCase(TransactionTestCase):
 
         self.assertEqual(Constance.objects.count(), initial_count, msg=self.out)
 
+    @override_settings(
+        CONSTANCE_DATABASE_PREFIX="constance:",
+    )
+    def test_delete_stale_records_only_touches_its_own_prefix(self):
+        self._populate_database_with_default_values()
+        Constance.objects.create(key="constance:STALE_KEY", value=None)
+        Constance.objects.create(key="other-app:KEY", value=None)
+
+        call_command("constance", "remove_stale_keys", stdout=self.out)
+
+        self.assertFalse(Constance.objects.filter(key="constance:STALE_KEY").exists())
+        self.assertTrue(Constance.objects.filter(key="other-app:KEY").exists())
+
     def _populate_database_with_default_values(self):
         """
         Helper function to populate the database with default values defined
