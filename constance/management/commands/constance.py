@@ -73,6 +73,10 @@ class Command(BaseCommand):
             prefix = getattr(settings, "CONSTANCE_DATABASE_PREFIX", "")
             actual_keys = [f"{prefix}{key}" for key in settings.CONSTANCE_CONFIG]
             stale_records = Constance.objects.exclude(key__in=actual_keys)
+            if prefix:
+                # Only consider the keys this application owns, so a shared
+                # table does not lose the rows of another prefix.
+                stale_records = stale_records.filter(key__startswith=prefix)
             if stale_records:
                 self.stdout.write("The following record will be deleted:", ending="\n")
             else:
