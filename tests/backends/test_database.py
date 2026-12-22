@@ -5,6 +5,8 @@ from constance import LazyConfig
 from constance import settings
 from constance.backends.database import DatabaseBackend
 from constance.base import Config
+from constance.models import Constance
+from constance.signals import config_updated
 from tests.storage import StorageTestsMixin
 
 
@@ -56,6 +58,34 @@ class TestDatabaseWithCache(StorageTestsMixin, TestCase):
     def tearDown(self):
         settings.BACKEND = self.old_backend
         settings.DATABASE_CACHE_BACKEND = self.old_cache_backend
+
+
+class TestDatabaseWithPrefix(TestCase):
+    def setUp(self):
+        self.old_backend = settings.BACKEND
+        settings.BACKEND = "constance.backends.database.DatabaseBackend"
+        self.old_prefix = settings.DATABASE_PREFIX
+        settings.DATABASE_PREFIX = "constance:"
+        self.config = Config()
+
+    def tearDown(self):
+        settings.BACKEND = self.old_backend
+        settings.DATABASE_PREFIX = self.old_prefix
+
+    def test_config_updated_key_has_no_prefix(self):
+        updates = []
+
+        def receiver(sender, key, old_value, new_value, **kwargs):
+            updates.append((key, old_value, new_value))
+
+        config_updated.connect(receiver)
+        self.addCleanup(config_updated.disconnect, receiver)
+
+        self.config.INT_VALUE = 2
+        self.config.INT_VALUE = 3
+
+        self.assertEqual(updates, [("INT_VALUE", None, 2), ("INT_VALUE", 2, 3)])
+        self.assertEqual(Constance.objects.get().key, "constance:INT_VALUE")
 
 
 class TestDatabaseBackendConstruction(TestCase):

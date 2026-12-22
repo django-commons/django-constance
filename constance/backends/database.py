@@ -127,7 +127,7 @@ class DatabaseBackend(Backend):
         return results
 
     def set(self, key, value):
-        key = self.add_prefix(key)
+        prefixed_key = self.add_prefix(key)
         created = False
         queryset = self._model._default_manager.all()
         # Set _for_write attribute as get_or_create method does
@@ -135,18 +135,18 @@ class DatabaseBackend(Backend):
         queryset._for_write = True
 
         try:
-            constance = queryset.get(key=key)
+            constance = queryset.get(key=prefixed_key)
         except (OperationalError, ProgrammingError):
             # database is not created, noop
             return
         except self._model.DoesNotExist:
             try:
                 with transaction.atomic(using=queryset.db):
-                    queryset.create(key=key, value=dumps(value))
+                    queryset.create(key=prefixed_key, value=dumps(value))
                 created = True
             except IntegrityError:
                 # Allow concurrent writes
-                constance = queryset.get(key=key)
+                constance = queryset.get(key=prefixed_key)
 
         if not created:
             old_value = loads(constance.value)
@@ -156,7 +156,7 @@ class DatabaseBackend(Backend):
             old_value = None
 
         if self._cache:
-            self._cache.set(key, value)
+            self._cache.set(prefixed_key, value)
 
         signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
 
