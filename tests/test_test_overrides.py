@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.test import TransactionTestCase
 
 from constance import config
+from constance.backends.memory import MemoryBackend
 from constance.test import override_config
 
 
@@ -89,3 +90,31 @@ class OverrideConfigAsyncDecoratorTestCase(TransactionTestCase):
 
             async_to_sync(decorated)()
         self.assertTrue(database_config.BOOL_VALUE)
+
+
+class OverrideConfigContextManagerTestCase(TestCase):
+    async def override_and_exit(self):
+        with override_config(BOOL_VALUE=False, STRING_VALUE="overridden"):
+            self.assertFalse(await config.BOOL_VALUE)
+            self.assertEqual(await config.STRING_VALUE, "overridden")
+
+    def test_restores_stored_value(self):
+        self.addCleanup(setattr, config, "STRING_VALUE", config.STRING_VALUE)
+        config.STRING_VALUE = "stored"
+        with override_config(STRING_VALUE="overridden"):
+            self.assertEqual(config.STRING_VALUE, "overridden")
+        self.assertEqual(config.STRING_VALUE, "stored")
+
+    def test_restores_values_in_event_loop_with_redis_backend(self):
+        self.addCleanup(setattr, config, "STRING_VALUE", config.STRING_VALUE)
+        config.STRING_VALUE = "stored"
+        async_to_sync(self.override_and_exit)()
+        self.assertTrue(config.BOOL_VALUE)
+        self.assertEqual(config.STRING_VALUE, "stored")
+
+    def test_restores_values_in_event_loop_with_memory_backend(self):
+        with patch.object(config, "_backend", MemoryBackend()), patch.object(MemoryBackend, "_storage", {}):
+            config.STRING_VALUE = "stored"
+            async_to_sync(self.override_and_exit)()
+            stored = config._backend.mget(["BOOL_VALUE", "STRING_VALUE"])
+            self.assertEqual(stored, {"BOOL_VALUE": True, "STRING_VALUE": "stored"})

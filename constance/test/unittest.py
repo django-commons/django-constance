@@ -11,6 +11,15 @@ from constance import config
 __all__ = ("override_config",)
 
 
+def resolve_value(value):
+    """Return the stored value behind the proxy that config returns inside a running event loop."""
+    from constance.base import AsyncValueProxy  # needs configured settings
+
+    if isinstance(value, AsyncValueProxy):
+        return value._config._get_sync_value(value._key, value._default)
+    return value
+
+
 class override_config(override_settings):
     """
     Decorator to modify constance setting for TestCase.
@@ -87,7 +96,7 @@ class override_config(override_settings):
         """Store original config values and set overridden values."""
         # Store the original values to an instance variable
         for config_key in self.options:
-            self.original_values[config_key] = getattr(config, config_key)
+            self.original_values[config_key] = resolve_value(getattr(config, config_key))
 
         # Update config with the overridden values
         self.unpack_values(self.options)
