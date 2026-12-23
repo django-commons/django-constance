@@ -3,6 +3,58 @@
 
     $(function() {
 
+        function expandCollapsedFieldsetForHash() {
+            const hash = window.location.hash;
+            if (!hash || hash === '#') {
+                return;
+            }
+
+            let targetId;
+            try {
+                targetId = decodeURIComponent(hash.slice(1));
+            } catch (err) {
+                targetId = hash.slice(1);
+            }
+
+            const target = document.getElementById(targetId);
+            if (!target) {
+                return;
+            }
+
+            let expanded = false;
+
+            // Django >= 5.1 renders collapsible fieldsets with native <details>.
+            const details = target.closest('details');
+            if (details && !details.open) {
+                details.open = true;
+                expanded = true;
+            }
+
+            // Django < 5.1 relies on collapse.js toggling the .collapsed class.
+            const fieldset = target.closest('fieldset.collapse.collapsed');
+            if (fieldset) {
+                const toggle = fieldset.querySelector('.collapse-toggle');
+                if (toggle) {
+                    toggle.click();
+                } else {
+                    fieldset.classList.remove('collapsed');
+                }
+                expanded = true;
+            }
+
+            if (expanded && typeof target.scrollIntoView === 'function') {
+                target.scrollIntoView();
+            }
+        }
+
+        expandCollapsedFieldsetForHash();
+        if (document.readyState === 'complete') {
+            expandCollapsedFieldsetForHash();
+        } else {
+            $(window).on('load', expandCollapsedFieldsetForHash);
+        }
+        $(window).on('hashchange', expandCollapsedFieldsetForHash);
+
         $('#content-main').on('click', '.reset-link', function(e) {
             e.preventDefault();
 
