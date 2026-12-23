@@ -20,7 +20,21 @@ def resolve_value(value):
     return value
 
 
-class override_config(override_settings):
+class AsyncContextManagerMixin:
+    """Support `async with` by running enable() and disable() outside the event loop."""
+
+    async def __aenter__(self):
+        try:
+            await sync_to_async(self.enable, thread_sensitive=True)()
+        except BaseException:  # __aexit__ is not called if the task is cancelled here
+            await sync_to_async(self.disable, thread_sensitive=True)()
+            raise
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await sync_to_async(self.disable, thread_sensitive=True)()
+
+
+class override_config(AsyncContextManagerMixin, override_settings):
     """
     Decorator to modify constance setting for TestCase.
 

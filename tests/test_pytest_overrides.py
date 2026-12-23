@@ -1,10 +1,12 @@
 import unittest
+from unittest.mock import patch
 
 try:
     import pytest
     from asgiref.sync import async_to_sync
 
     from constance import config
+    from constance.backends.database import DatabaseBackend
     from constance.test.pytest import override_config
 
     class TestPytestOverrideConfigFunctionDecorator:
@@ -65,6 +67,20 @@ try:
 
         async_to_sync(override_and_exit)()
         assert config.BOOL_VALUE is True
+
+    @pytest.mark.django_db
+    def test_async_context_manager_with_database_backend():
+        """Ensure `override_config` can be used with `async with`."""
+
+        async def override_and_raise():
+            async with override_config(BOOL_VALUE=False):
+                assert await config.BOOL_VALUE is False
+                raise ValueError("test failure")
+
+        with patch.object(config, "_backend", DatabaseBackend()):
+            with pytest.raises(ValueError, match="test failure"):
+                async_to_sync(override_and_raise)()
+            assert config.BOOL_VALUE is True
 
     @override_config(BOOL_VALUE=False)
     def test_func_decorator():

@@ -10,6 +10,7 @@ import pytest
 
 from constance import config as constance_config
 
+from .unittest import AsyncContextManagerMixin
 from .unittest import resolve_value
 
 
@@ -32,7 +33,7 @@ def pytest_runtest_call(item):  # pragma: no cover
         yield
 
 
-class override_config(ContextDecorator):
+class override_config(AsyncContextManagerMixin, ContextDecorator):
     """
     Override config while running test function.
 
