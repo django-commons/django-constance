@@ -194,6 +194,20 @@ class TestCachingRedisAsync(TransactionTestCase):
         self.assertEqual(result["INT_VALUE"], 10)
         self.assertEqual(result["BOOL_VALUE"], True)
 
+    async def test_amget_skips_cached_missing_keys(self):
+        # A previous get() of a key that is not in Redis caches None for it.
+        self.assertIsNone(self.config._backend.get("MISSING_KEY"))
+
+        result = await self.config._backend.amget(["MISSING_KEY"])
+        self.assertEqual(result, {})
+        self.assertEqual(result, self.config._backend.mget(["MISSING_KEY"]))
+
+    async def test_config_amget_uses_default_for_cached_missing_keys(self):
+        self.assertIsNone(self.config._backend.get("INT_VALUE"))
+
+        result = await self.config.amget(["INT_VALUE"])
+        self.assertEqual(result, {"INT_VALUE": 1})
+
     async def test_amget_refreshes_expired_keys(self):
         from time import monotonic
 
