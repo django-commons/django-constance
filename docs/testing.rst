@@ -105,14 +105,22 @@ Pytest fixture as function or method parameter.
         with override_config(API_URL="/awesome/url/"):
             ...
 
-Any scope, auto-used fixture alternative can also be implemented like this
+The ``override_config`` fixture is function-scoped. Requesting it as an
+argument to a module-scoped fixture raises ``ScopeMismatch``. To override a
+setting for every test in a module, import the context manager directly:
 
 .. code-block:: python
 
-    @pytest.fixture(scope='module', autouse=True)  # e.g. module scope
-    def api_url(override_config):
+    import pytest
+    from constance.test.pytest import override_config
+
+    @pytest.fixture(scope="module", autouse=True)
+    def api_url():
         with override_config(API_URL="/awesome/url/"):
             yield
+
+The context manager restores the previous value when the module fixture
+is torn down.
 
 
 Memory backend
