@@ -466,6 +466,10 @@ To change this, feel free to set the :setting:`CONSTANCE_SUPERUSER_ONLY`
 setting to ``False`` and give users or user groups access to the
 ``constance.change_config`` permission.
 
+By default, the admin table shows an "Is modified" column comparing each value
+to its default. Set :setting:`CONSTANCE_SHOW_MODIFIED_COLUMN` to ``False`` (or
+set ``show_modified_column = False`` on a ``ConstanceAdmin`` subclass) to hide it.
+
 .. figure:: _static/screenshot1.png
 
    The virtual application ``Constance`` among your regular applications.

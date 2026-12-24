@@ -603,3 +603,23 @@ class TestAdmin(TestCase):
     def test_labels(self):
         self.assertEqual(type(self.model._meta.label), str)
         self.assertEqual(type(self.model._meta.label_lower), str)
+
+    def test_show_modified_column_default_true(self):
+        request = self.rf.get("/admin/constance/config/")
+        request.user = self.superuser
+        response = self.options.changelist_view(request, {})
+        self.assertContains(response, "Is modified")
+
+    @mock.patch("constance.settings.SHOW_MODIFIED_COLUMN", False)
+    def test_hide_modified_column_via_setting(self):
+        request = self.rf.get("/admin/constance/config/")
+        request.user = self.superuser
+        response = self.options.changelist_view(request, {})
+        self.assertNotContains(response, "Is modified")
+
+    def test_hide_modified_column_via_admin_attribute(self):
+        request = self.rf.get("/admin/constance/config/")
+        request.user = self.superuser
+        with mock.patch.object(self.options, "show_modified_column", new=False):
+            response = self.options.changelist_view(request, {})
+        self.assertNotContains(response, "Is modified")

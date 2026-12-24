@@ -6,7 +6,9 @@
                 <th><div class="text">{% trans "Name" %}</div></th>
                 <th><div class="text">{% trans "Default" %}</div></th>
                 <th><div class="text">{% trans "Value" %}</div></th>
+                {% if show_modified_column %}
                 <th><div class="text">{% trans "Is modified" %}</div></th>
+                {% endif %}
             </tr>
         </thead>
         {% for item in config_values %}
@@ -46,6 +48,7 @@
                         {% endspaceless %}">{% trans "Reset to default" %}</a>
                 {% endif %}
             </td>
+            {% if show_modified_column %}
             <td>
                 {% if item.modified %}
                     <img src="{% static 'admin/img/icon-yes.'|add:icon_type %}" alt="{{ item.modified }}">
@@ -53,6 +56,7 @@
                     <img src="{% static 'admin/img/icon-no.'|add:icon_type %}" alt="{{ item.modified }}">
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
         {% endfor %}
     </table>
