@@ -10,6 +10,9 @@ import pytest
 
 from constance import config as constance_config
 
+from .unittest import AsyncContextManagerMixin
+from .unittest import resolve_value
+
 
 @pytest.hookimpl(trylast=True)
 def pytest_configure(config):  # pragma: no cover
@@ -30,7 +33,7 @@ def pytest_runtest_call(item):  # pragma: no cover
         yield
 
 
-class override_config(ContextDecorator):
+class override_config(AsyncContextManagerMixin, ContextDecorator):
     """
     Override config while running test function.
 
@@ -40,7 +43,7 @@ class override_config(ContextDecorator):
     def enable(self):
         """Store original config values and set overridden values."""
         for key, value in self._to_override.items():
-            self._original_values[key] = getattr(constance_config, key)
+            self._original_values[key] = resolve_value(getattr(constance_config, key))
             setattr(constance_config, key, value)
 
     def disable(self):

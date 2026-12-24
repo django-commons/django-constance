@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
@@ -7,6 +8,8 @@ from django.test import TestCase
 from django.test import TransactionTestCase
 
 from constance import config
+from constance.backends.database import DatabaseBackend
+from constance.backends.memory import MemoryBackend
 from constance.test import override_config
 
 
@@ -89,3 +92,69 @@ class OverrideConfigAsyncDecoratorTestCase(TransactionTestCase):
 
             async_to_sync(decorated)()
         self.assertTrue(database_config.BOOL_VALUE)
+
+
+class OverrideConfigContextManagerTestCase(TestCase):
+    async def override_and_exit(self):
+        with override_config(BOOL_VALUE=False, STRING_VALUE="overridden"):
+            self.assertFalse(await config.BOOL_VALUE)
+            self.assertEqual(await config.STRING_VALUE, "overridden")
+
+    def test_restores_stored_value(self):
+        self.addCleanup(setattr, config, "STRING_VALUE", config.STRING_VALUE)
+        config.STRING_VALUE = "stored"
+        with override_config(STRING_VALUE="overridden"):
+            self.assertEqual(config.STRING_VALUE, "overridden")
+        self.assertEqual(config.STRING_VALUE, "stored")
+
+    def test_restores_values_in_event_loop_with_redis_backend(self):
+        self.addCleanup(setattr, config, "STRING_VALUE", config.STRING_VALUE)
+        config.STRING_VALUE = "stored"
+        async_to_sync(self.override_and_exit)()
+        self.assertTrue(config.BOOL_VALUE)
+        self.assertEqual(config.STRING_VALUE, "stored")
+
+    def test_restores_values_in_event_loop_with_memory_backend(self):
+        with patch.object(config, "_backend", MemoryBackend()), patch.object(MemoryBackend, "_storage", {}):
+            config.STRING_VALUE = "stored"
+            async_to_sync(self.override_and_exit)()
+            stored = config._backend.mget(["BOOL_VALUE", "STRING_VALUE"])
+            self.assertEqual(stored, {"BOOL_VALUE": True, "STRING_VALUE": "stored"})
+
+    def test_async_with_restores_values_with_database_backend(self):
+        async def override_and_raise():
+            async with override_config(BOOL_VALUE=False, STRING_VALUE="overridden"):
+                self.assertFalse(await config.BOOL_VALUE)
+                self.assertEqual(await config.STRING_VALUE, "overridden")
+                raise ValueError("test failure")
+
+        with patch.object(config, "_backend", DatabaseBackend()):
+            config.STRING_VALUE = "stored"
+            with self.assertRaisesMessage(ValueError, "test failure"):
+                async_to_sync(override_and_raise)()
+            self.assertTrue(config.BOOL_VALUE)
+            self.assertEqual(config.STRING_VALUE, "stored")
+
+    def test_async_with_restores_values_when_cancelled_during_setup(self):
+        override = override_config(BOOL_VALUE=False)
+        enable = override.enable
+
+        async def cancel_during_setup():
+            loop = asyncio.get_running_loop()
+            task = asyncio.current_task()
+            cancelled = threading.Event()
+
+            def slow_enable():
+                loop.call_soon_threadsafe(task.cancel)
+                loop.call_soon_threadsafe(cancelled.set)
+                cancelled.wait(timeout=5)
+                enable()
+
+            with patch.object(override, "enable", slow_enable):
+                async with override:
+                    self.fail("entered the block")
+
+        with patch.object(config, "_backend", DatabaseBackend()):
+            with self.assertRaises(asyncio.CancelledError):
+                async_to_sync(cancel_during_setup)()
+            self.assertTrue(config.BOOL_VALUE)

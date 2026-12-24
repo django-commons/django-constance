@@ -44,6 +44,18 @@ The method decorator also supports ``async def`` tests. The overridden values
 remain active until the awaited test completes, including when it raises an
 exception.
 
+Inside an event loop, use ``async with``. It works with every backend.
+
+.. code-block:: python
+
+    async def test_what_is_your_favourite_color(self):
+        async with override_config(YOUR_FAVOURITE_COLOR="Blue?"):
+            self.assertEqual(await config.YOUR_FAVOURITE_COLOR, "Blue?")
+
+A plain ``with override_config(...)`` is not supported there with
+:class:`DatabaseBackend`. Django doesn't allow synchronous database access in an
+event loop, so it raises ``SynchronousOnlyOperation``.
+
 
 Pytest usage
 ~~~~~~~~~~~~
