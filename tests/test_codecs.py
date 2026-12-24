@@ -1,3 +1,4 @@
+import enum
 import uuid
 from datetime import date
 from datetime import datetime
@@ -100,6 +101,26 @@ class TestJSONSerialization(TestCase):
         register_type(int, "new_custom_type", lambda o: o.value, lambda o: int(o))
         with self.assertRaisesRegex(ValueError, "Type with discriminator new_custom_type is already registered"):
             register_type(int, "new_custom_type", lambda o: o.value, lambda o: int(o))
+
+    def test_registered_codec_applies_to_subclasses_of_native_types(self):
+        class Platform(enum.IntEnum):
+            WEB = 1
+            MOBILE = 2
+
+        register_type(Platform, "platform", lambda o: int(o), lambda o: Platform(o))
+
+        # The registered type wins over the default encoding, which would flatten it
+        self.assertEqual(dumps(Platform.WEB), '{"__type__": "platform", "__value__": 1}')
+        self.assertEqual(loads(dumps(Platform.WEB)), Platform.WEB)
+        # ... also when nested in a container
+        self.assertEqual(
+            dumps([Platform.WEB]),
+            '{"__type__": "default", "__value__": [{"__type__": "platform", "__value__": 1}]}',
+        )
+        self.assertEqual(loads(dumps([Platform.WEB, Platform.MOBILE])), [Platform.WEB, Platform.MOBILE])
+        self.assertEqual(loads(dumps({"platform": Platform.MOBILE})), {"platform": Platform.MOBILE})
+        # Plain values of the native type keep the default encoding
+        self.assertEqual(dumps(1), '{"__type__": "default", "__value__": 1}')
 
     def test_nested_collections(self):
         data = {"key": [[[[{"key": self.date}]]]]}

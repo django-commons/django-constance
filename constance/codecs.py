@@ -21,9 +21,10 @@ class JSONEncoder(json.JSONEncoder):
     """Django-constance custom json encoder."""
 
     def default(self, o):
-        for discriminator, (t, _, encoder) in _codecs.items():
-            if isinstance(o, t):
-                return _as(discriminator, encoder(o))
+        codec = _registered_codec(o)
+        if codec:
+            discriminator, encoder = codec
+            return _as(discriminator, encoder(o))
         raise TypeError(f"Object of type {o.__class__.__name__} is not JSON serializable")
 
 
@@ -31,13 +32,47 @@ def _as(discriminator: str, v: Any) -> dict[str, Any]:
     return {"__type__": discriminator, "__value__": v}
 
 
+# Types the default encoding already handles. A codec registered for one of them
+# would shadow every value of that type, so the default encoding keeps them.
+_NATIVE_TYPES = (list, dict, str, int, bool, float, type(None))
+
+
+def _registered_codec(o):
+    for discriminator, (t, _, encoder) in _codecs.items():
+        if t in _NATIVE_TYPES:
+            continue
+        if isinstance(o, t):
+            return discriminator, encoder
+    return None
+
+
+def _encode_registered(o):
+    """Apply registered codecs to a value and to any of them nested in a container."""
+    codec = _registered_codec(o)
+    if codec:
+        discriminator, encoder = codec
+        return _as(discriminator, encoder(o))
+    if isinstance(o, list | tuple):
+        return [_encode_registered(v) for v in o]
+    if isinstance(o, dict):
+        return {k: _encode_registered(v) for k, v in o.items()}
+    return o
+
+
 def dumps(obj, _dumps=json.dumps, cls=JSONEncoder, default_kwargs=None, **kwargs):
     """Serialize object to json string."""
     default_kwargs = default_kwargs or {}
-    is_default_type = isinstance(obj, list | dict | str | int | bool | float | type(None))
-    return _dumps(
-        _as(DEFAULT_DISCRIMINATOR, obj) if is_default_type else obj, cls=cls, **dict(default_kwargs, **kwargs)
-    )
+    codec = _registered_codec(obj)
+    if codec:
+        # A registered type wins over the default encoding, which would otherwise
+        # flatten subclasses of JSON-native types (an IntEnum becomes its int value).
+        discriminator, encoder = codec
+        payload = _as(discriminator, _encode_registered(encoder(obj)))
+    elif isinstance(obj, list | dict | str | int | bool | float | type(None)):
+        payload = _as(DEFAULT_DISCRIMINATOR, _encode_registered(obj))
+    else:
+        payload = _encode_registered(obj)
+    return _dumps(payload, cls=cls, **dict(default_kwargs, **kwargs))
 
 
 def loads(s, _loads=json.loads, *, first_level=True, **kwargs):
