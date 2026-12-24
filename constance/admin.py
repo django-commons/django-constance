@@ -32,6 +32,12 @@ config = LazyConfig()
 class ConstanceAdmin(admin.ModelAdmin):
     change_list_template = "admin/constance/change_list.html"
     change_list_form = ConstanceForm
+    show_modified_column = None
+
+    def get_show_modified_column(self):
+        if self.show_modified_column is None:
+            return settings.SHOW_MODIFIED_COLUMN
+        return self.show_modified_column
 
     def get_urls(self):
         info = f"{self.opts.app_label}_{self.opts.model_name}"
@@ -126,6 +132,7 @@ class ConstanceAdmin(admin.ModelAdmin):
             "media": self.media + form.media,
             "icon_type": "svg",
             "django_version": get_version(),
+            "show_modified_column": self.get_show_modified_column(),
         }
         for name, options in settings.CONFIG.items():
             context["config_values"].append(self.get_config_value(name, options, form, initial))
