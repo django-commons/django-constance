@@ -127,6 +127,28 @@ class TestAdmin(TestCase):
         response = self.options.changelist_view(request, {})
         self.assertContains(response, "module collapse")
 
+    @mock.patch(
+        "constance.settings.CONFIG_FIELDSETS",
+        {
+            "Numbers": {
+                "fields": ("INT_VALUE",),
+                "collapse": True,
+            },
+        },
+    )
+    def test_collapsed_fieldset_contains_setting_anchor(self):
+        import django
+
+        request = self.rf.get("/admin/constance/config/")
+        request.user = self.superuser
+        response = self.options.changelist_view(request, {})
+        self.assertContains(response, "admin/js/constance.js")
+        self.assertContains(response, "module collapse")
+        self.assertContains(response, 'id="int_value"')
+        self.assertContains(response, 'href="#int_value"')
+        if django.VERSION >= (5, 1):
+            self.assertContains(response, "<details>")
+
     @mock.patch("constance.settings.CONFIG_FIELDSETS", {"FieldSetOne": ("INT_VALUE",)})
     @mock.patch(
         "constance.settings.CONFIG",
