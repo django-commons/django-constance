@@ -1,4 +1,5 @@
 import enum
+import json
 import uuid
 from datetime import date
 from datetime import datetime
@@ -7,6 +8,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import TestCase
 
+from constance.codecs import JSONEncoder
 from constance.codecs import dumps
 from constance.codecs import loads
 from constance.codecs import register_type
@@ -121,6 +123,17 @@ class TestJSONSerialization(TestCase):
         self.assertEqual(loads(dumps({"platform": Platform.MOBILE})), {"platform": Platform.MOBILE})
         # Plain values of the native type keep the default encoding
         self.assertEqual(dumps(1), '{"__type__": "default", "__value__": 1}')
+
+    def test_encoder_applies_registered_codecs(self):
+        class EncoderOnlyType:
+            def __init__(self, value):
+                self.value = value
+
+        register_type(EncoderOnlyType, "encoder_only", lambda o: o.value, lambda o: EncoderOnlyType(o))
+        self.assertEqual(
+            json.dumps(EncoderOnlyType("test"), cls=JSONEncoder),
+            '{"__type__": "encoder_only", "__value__": "test"}',
+        )
 
     def test_nested_collections(self):
         data = {"key": [[[[{"key": self.date}]]]]}
