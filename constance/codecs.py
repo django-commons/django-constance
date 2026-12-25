@@ -47,11 +47,17 @@ def _registered_codec(o):
 
 
 def _encode_registered(o):
-    """Apply registered codecs to a value and to any of them nested in a container."""
+    """Apply registered codecs to a value and to any of them nested in a container.
+
+    The payload a codec produces is encoded the same way whether the value is
+    passed to dumps() directly or sits inside a container, so a codec that
+    returns a container holding a registered type keeps its discriminator in
+    both cases.
+    """
     codec = _registered_codec(o)
     if codec:
         discriminator, encoder = codec
-        return _as(discriminator, encoder(o))
+        return _as(discriminator, _encode_registered(encoder(o)))
     if isinstance(o, list | tuple):
         return [_encode_registered(v) for v in o]
     if isinstance(o, dict):
@@ -62,16 +68,12 @@ def _encode_registered(o):
 def dumps(obj, _dumps=json.dumps, cls=JSONEncoder, default_kwargs=None, **kwargs):
     """Serialize object to json string."""
     default_kwargs = default_kwargs or {}
-    codec = _registered_codec(obj)
-    if codec:
-        # A registered type wins over the default encoding, which would otherwise
-        # flatten subclasses of JSON-native types (an IntEnum becomes its int value).
-        discriminator, encoder = codec
-        payload = _as(discriminator, _encode_registered(encoder(obj)))
-    elif isinstance(obj, list | dict | str | int | bool | float | type(None)):
-        payload = _as(DEFAULT_DISCRIMINATOR, _encode_registered(obj))
-    else:
+    # A registered type wins over the default encoding, which would otherwise
+    # flatten subclasses of JSON-native types (an IntEnum becomes its int value).
+    if _registered_codec(obj) or not isinstance(obj, _NATIVE_TYPES):
         payload = _encode_registered(obj)
+    else:
+        payload = _as(DEFAULT_DISCRIMINATOR, _encode_registered(obj))
     return _dumps(payload, cls=cls, **dict(default_kwargs, **kwargs))
 
 
