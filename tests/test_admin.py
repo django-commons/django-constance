@@ -5,9 +5,11 @@ from datetime import datetime
 from html import unescape
 from unittest import mock
 
+from django import forms
 from django.contrib import admin
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import LogEntry
+from django.contrib.admin.widgets import AdminSplitDateTime
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -428,6 +430,25 @@ class TestAdmin(TestCase):
         self.assertEqual(json.loads(defaults["id_DATETIME_VALUE"]), ["2010-08-23", "11:29:24"])
         self.assertEqual(defaults["id_TIMEDELTA_VALUE"], "1 02:03:00")
         self.assertEqual(defaults["id_CHOICE_VALUE"], "yes")
+
+    def test_reset_to_default_only_splits_datetimes(self):
+        class PairWidget(forms.MultiWidget):
+            def decompress(self, value):
+                return value or [None, None]
+
+        for widget, expected in (
+            (forms.SplitDateTimeWidget(), True),
+            (AdminSplitDateTime(), True),
+            (PairWidget([forms.CheckboxInput(), forms.TextInput()]), False),
+        ):
+            with self.subTest(widget=type(widget).__name__):
+                form = ConstanceForm(initial=get_values())
+                form.fields["DATETIME_VALUE"].widget = widget
+                value = self.options.get_config_value(
+                    "DATETIME_VALUE", settings.CONFIG["DATETIME_VALUE"], form, get_values()
+                )
+                self.assertEqual(value["is_split_datetime"], expected)
+                self.assertEqual("json_default" in value, expected)
 
     @override_settings(USE_THOUSAND_SEPARATOR=True)
     @mock.patch(

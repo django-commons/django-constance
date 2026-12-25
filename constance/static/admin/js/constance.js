@@ -90,8 +90,18 @@
                     $(this).prop('selected', stringDefaults.indexOf($(this).val()) !== -1);
                 });
                 field.trigger('change');
-            } else if (fieldType === 'multi-widget') {
-                // e.g. SplitDateTimeField: one input per part, with ids ending in _0, _1, ...
+            } else if (fieldType === 'date') {
+                // 'date' and 'datetime' are only used by projects that override results_list.html
+                const defaultDate = new Date(defaultValue * 1000);
+                field.val(defaultDate.strftime(get_format('DATE_INPUT_FORMATS')[0])).trigger('change');
+            } else if (fieldType === 'datetime') {
+                const defaultDate = new Date(defaultValue * 1000);
+                const field0 = document.getElementById(rawFieldId + '_0');
+                const field1 = document.getElementById(rawFieldId + '_1');
+                (field0 ? $(field0) : $('#' + rawFieldId + '_0')).val(defaultDate.strftime(get_format('DATE_INPUT_FORMATS')[0])).trigger('change');
+                (field1 ? $(field1) : $('#' + rawFieldId + '_1')).val(defaultDate.strftime(get_format('TIME_INPUT_FORMATS')[0])).trigger('change');
+            } else if (fieldType === 'split-datetime') {
+                // SplitDateTimeWidget: the date and time inputs, with ids ending in _0 and _1
                 JSON.parse(defaultValue).forEach(function(value, i) {
                     $(document.getElementById(rawFieldId + '_' + i)).val(value).trigger('change');
                 });

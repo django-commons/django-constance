@@ -87,7 +87,7 @@ class ConstanceAdmin(admin.ModelAdmin):
             "is_datetime": isinstance(default, datetime),
             "is_checkbox": isinstance(form_field.field.widget, forms.CheckboxInput),
             "is_multi_select": isinstance(form_field.field.widget, forms.SelectMultiple | forms.CheckboxSelectMultiple),
-            "is_multi_widget": isinstance(form_field.field.widget, forms.MultiWidget),
+            "is_split_datetime": isinstance(form_field.field.widget, forms.SplitDateTimeWidget),
             "is_file": isinstance(form_field.field.widget, forms.FileInput),
         }
         if field_type and field_type in settings.ADDITIONAL_FIELDS:
@@ -105,7 +105,7 @@ class ConstanceAdmin(admin.ModelAdmin):
             else:
                 default_list = [raw_def]
             config_value["json_default"] = json.dumps(default_list)
-        elif config_value["is_multi_widget"]:
+        elif config_value["is_split_datetime"]:
             widget = form_field.field.widget
             parts = form_field.field.prepare_value(default)
             if not isinstance(parts, list | tuple):
