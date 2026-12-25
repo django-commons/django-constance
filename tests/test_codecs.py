@@ -1,3 +1,5 @@
+import enum
+import json
 import uuid
 from datetime import date
 from datetime import datetime
@@ -6,6 +8,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import TestCase
 
+from constance.codecs import JSONEncoder
 from constance.codecs import dumps
 from constance.codecs import loads
 from constance.codecs import register_type
@@ -100,6 +103,71 @@ class TestJSONSerialization(TestCase):
         register_type(int, "new_custom_type", lambda o: o.value, lambda o: int(o))
         with self.assertRaisesRegex(ValueError, "Type with discriminator new_custom_type is already registered"):
             register_type(int, "new_custom_type", lambda o: o.value, lambda o: int(o))
+
+    def test_registered_codec_applies_to_subclasses_of_native_types(self):
+        class Platform(enum.IntEnum):
+            WEB = 1
+            MOBILE = 2
+
+        register_type(Platform, "platform", lambda o: int(o), lambda o: Platform(o))
+
+        # The registered type wins over the default encoding, which would flatten it
+        self.assertEqual(dumps(Platform.WEB), '{"__type__": "platform", "__value__": 1}')
+        # Compared by identity: an IntEnum member compares equal to its plain int.
+        self.assertIs(loads(dumps(Platform.WEB)), Platform.WEB)
+        # ... also when nested in a container
+        self.assertEqual(
+            dumps([Platform.WEB]),
+            '{"__type__": "default", "__value__": [{"__type__": "platform", "__value__": 1}]}',
+        )
+        round_tripped = loads(dumps([Platform.WEB, Platform.MOBILE]))
+        self.assertIs(round_tripped[0], Platform.WEB)
+        self.assertIs(round_tripped[1], Platform.MOBILE)
+        self.assertIs(loads(dumps({"platform": Platform.MOBILE}))["platform"], Platform.MOBILE)
+        # Plain values of the native type keep the default encoding
+        self.assertEqual(dumps(1), '{"__type__": "default", "__value__": 1}')
+
+    def test_codec_payload_holding_a_registered_type(self):
+        class Release(enum.IntEnum):
+            PATCH = 1
+            MINOR = 2
+
+        class Bundle:
+            def __init__(self, releases):
+                self.releases = releases
+
+        register_type(Release, "release", lambda o: int(o), lambda o: Release(o))
+        register_type(Bundle, "bundle", lambda o: {"releases": o.releases}, lambda o: Bundle(o["releases"]))
+
+        # The payload a codec returns is encoded the same way at the top level
+        self.assertEqual(
+            dumps(Bundle([Release.PATCH])),
+            '{"__type__": "bundle", "__value__": {"releases": [{"__type__": "release", "__value__": 1}]}}',
+        )
+        # ... and nested in a container, which used to leave the IntEnum to json
+        self.assertEqual(
+            dumps([Bundle([Release.MINOR])]),
+            (
+                '{"__type__": "default", "__value__": [{"__type__": "bundle", '
+                '"__value__": {"releases": [{"__type__": "release", "__value__": 2}]}}]}'
+            ),
+        )
+
+        standalone = loads(dumps(Bundle([Release.PATCH])))
+        self.assertIs(standalone.releases[0], Release.PATCH)
+        nested = loads(dumps([Bundle([Release.MINOR])]))
+        self.assertIs(nested[0].releases[0], Release.MINOR)
+
+    def test_encoder_applies_registered_codecs(self):
+        class EncoderOnlyType:
+            def __init__(self, value):
+                self.value = value
+
+        register_type(EncoderOnlyType, "encoder_only", lambda o: o.value, lambda o: EncoderOnlyType(o))
+        self.assertEqual(
+            json.dumps(EncoderOnlyType("test"), cls=JSONEncoder),
+            '{"__type__": "encoder_only", "__value__": "test"}',
+        )
 
     def test_nested_collections(self):
         data = {"key": [[[[{"key": self.date}]]]]}
