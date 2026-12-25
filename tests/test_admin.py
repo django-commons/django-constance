@@ -1,5 +1,8 @@
 import json
+import re
+from datetime import date
 from datetime import datetime
+from html import unescape
 from unittest import mock
 
 from django.contrib import admin
@@ -15,8 +18,10 @@ from django.http import HttpResponseRedirect
 from django.template.defaultfilters import linebreaksbr
 from django.test import RequestFactory
 from django.test import TestCase
+from django.test import override_settings
 from django.urls import resolve
 from django.urls import reverse
+from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 
 from constance import settings
@@ -407,6 +412,39 @@ class TestAdmin(TestCase):
             self.assertIn('data-default="[&quot;en&quot;, &quot;de&quot;]"', content)
         finally:
             FIELDS.pop("language_select", None)
+
+    def get_reset_defaults(self):
+        """Return the data-default attribute of each reset link, by field id."""
+        request = self.rf.get("/admin/constance/config/")
+        request.user = self.superuser
+        content = self.options.changelist_view(request, {}).render().content.decode()
+        links = re.findall(r'data-field-id="(\w+)".*?data-default="(.*?)"', content, re.DOTALL)
+        return {field_id: unescape(default).strip() for field_id, default in links}
+
+    def test_reset_to_default_uses_input_format(self):
+        defaults = self.get_reset_defaults()
+        self.assertEqual(defaults["id_TIME_VALUE"], "23:59:59")
+        self.assertEqual(defaults["id_DATE_VALUE"], "2010-12-24")
+        self.assertEqual(json.loads(defaults["id_DATETIME_VALUE"]), ["2010-08-23", "11:29:24"])
+        self.assertEqual(defaults["id_TIMEDELTA_VALUE"], "1 02:03:00")
+        self.assertEqual(defaults["id_CHOICE_VALUE"], "yes")
+
+    @override_settings(USE_THOUSAND_SEPARATOR=True)
+    @mock.patch(
+        "constance.settings.CONFIG",
+        {
+            "INT_VALUE": (12345, "some int"),
+            "FLOAT_VALUE": (3.5, "some float"),
+            "DATE_VALUE": (date(2010, 12, 24), "some date"),
+        },
+    )
+    def test_reset_to_default_is_accepted_in_other_locale(self):
+        with translation.override("de"):
+            defaults = self.get_reset_defaults()
+            form = ConstanceForm(initial=get_values())
+            self.assertEqual(form.fields["INT_VALUE"].clean(defaults["id_INT_VALUE"]), 12345)
+            self.assertEqual(form.fields["FLOAT_VALUE"].clean(defaults["id_FLOAT_VALUE"]), 3.5)
+            self.assertEqual(form.fields["DATE_VALUE"].clean(defaults["id_DATE_VALUE"]), date(2010, 12, 24))
 
     @mock.patch("constance.settings.CONFIG_FIELDSETS", {"FieldSetOne": ("INT_VALUE", "STRING_VALUE")})
     @mock.patch(

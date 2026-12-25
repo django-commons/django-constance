@@ -34,16 +34,13 @@
                         data-field-type="{% spaceless %}
                         {% if item.is_checkbox %}checkbox
                         {% elif item.is_multi_select %}multi-select
-                        {% elif item.is_datetime %}datetime
-                        {% elif item.is_date %}date
+                        {% elif item.is_multi_widget %}multi-widget
                         {% endif %}
                         {% endspaceless %}"
                         data-default="{% spaceless %}
                         {% if item.is_checkbox %}{% if item.raw_default %}true{% else %}false{% endif %}
-                        {% elif item.is_multi_select %}{{ item.json_default }}
-                        {% elif item.is_date %}{{ item.raw_default|date:"U" }}
-                        {% elif item.is_datetime %}{{ item.raw_default|date:"U" }}
-                        {% else %}{{ item.default }}
+                        {% elif item.is_multi_select or item.is_multi_widget %}{{ item.json_default }}
+                        {% else %}{{ item.reset_value }}
                         {% endif %}
                         {% endspaceless %}">{% trans "Reset to default" %}</a>
                 {% endif %}
