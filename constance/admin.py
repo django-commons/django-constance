@@ -29,6 +29,14 @@ from .utils import get_values
 config = LazyConfig()
 
 
+def format_for_widget(widget, value):
+    """Return the text that the widget's input shows for the value."""
+    text = widget.format_value(value)
+    if isinstance(text, list):  # choice widgets return a list, also for a single choice
+        text = text[0] if text else None
+    return "" if text is None else text
+
+
 class ConstanceAdmin(admin.ModelAdmin):
     change_list_template = "admin/constance/change_list.html"
     change_list_form = ConstanceForm
@@ -79,6 +87,7 @@ class ConstanceAdmin(admin.ModelAdmin):
             "is_datetime": isinstance(default, datetime),
             "is_checkbox": isinstance(form_field.field.widget, forms.CheckboxInput),
             "is_multi_select": isinstance(form_field.field.widget, forms.SelectMultiple | forms.CheckboxSelectMultiple),
+            "is_split_datetime": isinstance(form_field.field.widget, forms.SplitDateTimeWidget),
             "is_file": isinstance(form_field.field.widget, forms.FileInput),
         }
         if field_type and field_type in settings.ADDITIONAL_FIELDS:
@@ -96,6 +105,18 @@ class ConstanceAdmin(admin.ModelAdmin):
             else:
                 default_list = [raw_def]
             config_value["json_default"] = json.dumps(default_list)
+        elif config_value["is_split_datetime"]:
+            widget = form_field.field.widget
+            parts = form_field.field.prepare_value(default)
+            if not isinstance(parts, list | tuple):
+                parts = widget.decompress(parts)
+            config_value["json_default"] = json.dumps(
+                [format_for_widget(subwidget, part) for subwidget, part in zip(widget.widgets, parts, strict=False)]
+            )
+        elif not (config_value["is_checkbox"] or config_value["is_file"]):
+            config_value["reset_value"] = format_for_widget(
+                form_field.field.widget, form_field.field.prepare_value(default)
+            )
 
         return config_value
 
