@@ -81,17 +81,19 @@ class override_config(AsyncContextManagerMixin, override_settings):
         """
         original_pre_setup = test_case._pre_setup
         original_post_teardown = test_case._post_teardown
-        # A decorated parent class sets its values after ours, so ours have to be set again.
-        parent_keys = getattr(super(test_case, test_case), "_overridden_config_keys", set())
-        repeated_options = {key: value for key, value in self.options.items() if key in parent_keys}
-        test_case._overridden_config_keys = {*getattr(test_case, "_overridden_config_keys", ()), *self.options}
+        # Start with the values of a decorated parent class, those of the subclass take precedence.
+        inherited = getattr(test_case, "_config_override", None)
+        override = type(self)(**{**(inherited.options if inherited else {}), **self.options})
+        test_case._config_override = override
 
+        # The hooks of a decorated parent class run inside those of its decorated subclass.
+        # Only the override of the class that runs is applied, because it has the values of both.
         if DJANGO_VERSION < (5, 2):
 
             def _pre_setup(inner_self):
-                self.enable()
+                if inner_self._config_override is override:
+                    override.enable()
                 original_pre_setup(inner_self)
-                self.unpack_values(repeated_options)
 
         else:
 
@@ -99,14 +101,15 @@ class override_config(AsyncContextManagerMixin, override_settings):
             def _pre_setup(cls):
                 # NOTE: Django 5.2 turned this as a classmethod
                 # https://github.com/django/django/pull/18514/files
-                self.enable()
+                if cls._config_override is override:
+                    override.enable()
                 # Pass on cls, which can be a subclass of the decorated test case.
                 original_pre_setup.__func__(cls)
-                self.unpack_values(repeated_options)
 
         def _post_teardown(inner_self):
             original_post_teardown(inner_self)
-            self.disable()
+            if inner_self._config_override is override:
+                override.disable()
 
         test_case._pre_setup = _pre_setup
         test_case._post_teardown = _post_teardown

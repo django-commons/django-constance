@@ -12,6 +12,7 @@ from django.test import TransactionTestCase
 from constance import config
 from constance.backends.database import DatabaseBackend
 from constance.backends.memory import MemoryBackend
+from constance.signals import config_updated
 from constance.test import override_config
 
 
@@ -59,10 +60,16 @@ class OverrideConfigParentTestCase(TestCase):
 
 class OverrideConfigUndecoratedSubclassTestCase(OverrideConfigParentTestCase):
     class client_class(Client):
-        pass
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.int_value_during_setup = config.INT_VALUE
 
     def test_uses_client_class_of_subclass(self):
         self.assertIsInstance(self.client, self.client_class)
+
+    def test_value_during_setup(self):
+        # Django creates the client in _pre_setup
+        self.assertEqual(self.client.int_value_during_setup, self.expected_int_value)
 
 
 @override_config(INT_VALUE=20)
@@ -71,14 +78,26 @@ class OverrideConfigDecoratedSubclassTestCase(OverrideConfigUndecoratedSubclassT
 
 
 class OverrideConfigSubclassTeardownTestCase(TestCase):
-    def test_restores_values(self):
+    def test_sets_and_restores_values_once(self):
+        updates = []
+
+        def on_update(sender, key, old_value, new_value, **kwargs):
+            updates.append((key, new_value))
+
         result = TestResult()
         with override_config(INT_VALUE=1, STRING_VALUE="stored"):
+            config_updated.connect(on_update)
+            self.addCleanup(config_updated.disconnect, on_update)
             OverrideConfigDecoratedSubclassTestCase("test_uses_values_of_nearest_decorator")(result)
+            config_updated.disconnect(on_update)
             self.assertEqual(result.testsRun, 1)
             self.assertTrue(result.wasSuccessful())
             self.assertEqual(config.INT_VALUE, 1)
             self.assertEqual(config.STRING_VALUE, "stored")
+        self.assertCountEqual(
+            updates,
+            [("INT_VALUE", 20), ("STRING_VALUE", "parent"), ("INT_VALUE", 1), ("STRING_VALUE", "stored")],
+        )
 
 
 class OverrideConfigAsyncDecoratorTestCase(TransactionTestCase):
