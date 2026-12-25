@@ -1,9 +1,11 @@
 import asyncio
 import threading
+from unittest import TestResult
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
 from asgiref.sync import iscoroutinefunction
+from django.test import Client
 from django.test import TestCase
 from django.test import TransactionTestCase
 
@@ -44,6 +46,39 @@ class OverrideConfigClassDecoratorTestCase(TestCase):
     def test_override_config_on_class_changes_config_value(self):
         """Assert that the class decorator changes config.BOOL_VALUE."""
         self.assertFalse(config.BOOL_VALUE)
+
+
+@override_config(INT_VALUE=10, STRING_VALUE="parent")
+class OverrideConfigParentTestCase(TestCase):
+    expected_int_value = 10
+
+    def test_uses_values_of_nearest_decorator(self):
+        self.assertEqual(config.INT_VALUE, self.expected_int_value)
+        self.assertEqual(config.STRING_VALUE, "parent")
+
+
+class OverrideConfigUndecoratedSubclassTestCase(OverrideConfigParentTestCase):
+    class client_class(Client):
+        pass
+
+    def test_uses_client_class_of_subclass(self):
+        self.assertIsInstance(self.client, self.client_class)
+
+
+@override_config(INT_VALUE=20)
+class OverrideConfigDecoratedSubclassTestCase(OverrideConfigUndecoratedSubclassTestCase):
+    expected_int_value = 20
+
+
+class OverrideConfigSubclassTeardownTestCase(TestCase):
+    def test_restores_values(self):
+        result = TestResult()
+        with override_config(INT_VALUE=1, STRING_VALUE="stored"):
+            OverrideConfigDecoratedSubclassTestCase("test_uses_values_of_nearest_decorator")(result)
+            self.assertEqual(result.testsRun, 1)
+            self.assertTrue(result.wasSuccessful())
+            self.assertEqual(config.INT_VALUE, 1)
+            self.assertEqual(config.STRING_VALUE, "stored")
 
 
 class OverrideConfigAsyncDecoratorTestCase(TransactionTestCase):
