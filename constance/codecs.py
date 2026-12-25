@@ -47,7 +47,8 @@ def _registered_codec(o):
 
 
 def _encode_registered(o):
-    """Apply registered codecs to a value and to any of them nested in a container.
+    """
+    Apply registered codecs to a value and to any of them nested in a container.
 
     The payload a codec produces is encoded the same way whether the value is
     passed to dumps() directly or sits inside a container, so a codec that
