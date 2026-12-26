@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management import BaseCommand
 from django.core.management import CommandError
+from django.forms import MultipleChoiceField
 from django.utils.translation import gettext as _
 
 from constance import config
@@ -20,6 +21,10 @@ def _set_constance_value(key, value):
     form = ConstanceForm(initial=get_values())
 
     field = form.fields[key]
+
+    if value and isinstance(value, str) and isinstance(field, MultipleChoiceField):
+        # a single argument is one choice, an empty one selects nothing
+        value = [value]
 
     clean_value = field.clean(field.to_python(value))
     setattr(config, key, clean_value)

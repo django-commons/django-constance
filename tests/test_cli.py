@@ -2,6 +2,7 @@ import contextlib
 from datetime import datetime
 from io import StringIO
 from textwrap import dedent
+from unittest import mock
 
 from django.conf import settings
 from django.core.management import CommandError
@@ -12,6 +13,9 @@ from django.utils import timezone
 from django.utils.encoding import smart_str
 
 from constance import config
+from constance import settings as constance_settings
+from constance.forms import FIELDS
+from constance.forms import parse_additional_fields
 from constance.models import Constance
 
 
@@ -109,6 +113,36 @@ class CliTestCase(TransactionTestCase):
             "set",
             "DATETIME_VALUE",
             "2011-09-24 12:30:25",
+        )
+
+    @mock.patch.dict(constance_settings.CONFIG, {"MULTIPLE_VALUE": ([1], "Some numbers", "multiple")})
+    @mock.patch.dict(constance_settings.ADDITIONAL_FIELDS, {"multiple": []})
+    @mock.patch.dict(
+        FIELDS,
+        parse_additional_fields(
+            {
+                "multiple": [
+                    "django.forms.fields.TypedMultipleChoiceField",
+                    {"choices": ((1, "One"), (20, "Twenty")), "coerce": int, "required": False},
+                ]
+            }
+        ),
+    )
+    def test_set_multiple_choice(self):
+        for args, expected in ((["1", "20"], [1, 20]), (["20"], [20]), ([""], [])):
+            with self.subTest(args=args):
+                call_command("constance", "set", "MULTIPLE_VALUE", *args, stdout=self.out)
+
+                self.assertEqual(config.MULTIPLE_VALUE, expected)
+
+        self.assertRaisesMessage(
+            CommandError,
+            "Select a valid choice. 3 is not one of the available choices.",
+            call_command,
+            "constance",
+            "set",
+            "MULTIPLE_VALUE",
+            "3",
         )
 
     def test_delete_stale_records(self):
