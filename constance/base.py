@@ -21,7 +21,7 @@ class AsyncValueProxy:
     async def _get_value(self):
         if not self._fetched:
             result = await self._config._backend.aget(self._key)
-            if result is None:
+            if result is None and self._default is not None:
                 result = self._default
                 await self._config.aset(self._key, result)
             self._value = result
@@ -136,7 +136,7 @@ class Config:
 
     def _get_sync_value(self, key, default):
         result = self._backend.get(key)
-        if result is None:
+        if result is None and default is not None:
             result = default
             setattr(self, key, default)
         return result
