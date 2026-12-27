@@ -15,6 +15,9 @@ from typing import TypeVar
 logger = logging.getLogger(__name__)
 
 DEFAULT_DISCRIMINATOR = "default"
+# Discriminator for plain dicts that contain the reserved "__type__" /
+# "__value__" keys, which would otherwise be mistaken for encoded values.
+DICT_DISCRIMINATOR = "dict"
 
 
 class JSONEncoder(json.JSONEncoder):
@@ -62,6 +65,14 @@ def _encode_registered(o):
     if isinstance(o, list | tuple):
         return [_encode_registered(v) for v in o]
     if isinstance(o, dict):
+        if "__type__" in o or "__value__" in o:
+            # Escape dicts using the reserved keys as a list of pairs, so
+            # they round-trip instead of being read back as encoded values
+            # (or rejected as invalid objects).
+            return _as(
+                DICT_DISCRIMINATOR,
+                [[k, _encode_registered(v)] for k, v in o.items()],
+            )
         return {k: _encode_registered(v) for k, v in o.items()}
     return o
 
@@ -94,6 +105,8 @@ def object_hook(o: dict) -> Any:
     if o.keys() == {"__type__", "__value__"}:
         if o["__type__"] == DEFAULT_DISCRIMINATOR:
             return o["__value__"]
+        if o["__type__"] == DICT_DISCRIMINATOR:
+            return dict(o["__value__"])
         codec = _codecs.get(o["__type__"])
         if not codec:
             raise ValueError(f"Unsupported type: {o['__type__']}")
@@ -118,7 +131,7 @@ class Decoder(Protocol[T]):
 def register_type(t: type[T], discriminator: str, encoder: Encoder[T], decoder: Decoder[T]):
     if not discriminator:
         raise ValueError("Discriminator must be specified")
-    if _codecs.get(discriminator) or discriminator == DEFAULT_DISCRIMINATOR:
+    if _codecs.get(discriminator) or discriminator in (DEFAULT_DISCRIMINATOR, DICT_DISCRIMINATOR):
         raise ValueError(f"Type with discriminator {discriminator} is already registered")
     _codecs[discriminator] = (t, decoder, encoder)
 
