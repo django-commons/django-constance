@@ -179,3 +179,17 @@ class TestJSONSerialization(TestCase):
             ),
         )
         self.assertEqual(data, loads(dumps(data)))
+
+    def test_dict_with_reserved_keys_round_trips(self):
+        # Plain dicts (a supported config type) may contain the keys the
+        # codec uses internally; they must not be mistaken for encoded
+        # values or rejected on load.
+        for data in (
+            {"__type__": "foo", "other": 1},
+            {"__value__": 1},
+            {"__type__": "date", "__value__": "2023-10-05"},
+            {"__type__": "dict", "__value__": [["a", 1]]},
+            [{"__type__": "x"}],
+            {"a": {"__value__": self.date}},
+        ):
+            self.assertEqual(data, loads(dumps(data)))
