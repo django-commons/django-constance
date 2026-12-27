@@ -682,3 +682,12 @@ class TestAdmin(TestCase):
         with mock.patch.object(self.options, "show_modified_column", new=False):
             response = self.options.changelist_view(request, {})
         self.assertNotContains(response, "Is modified")
+
+    @mock.patch("constance.settings.CONFIG_FIELDSETS", {})
+    def test_changelist_context_includes_fieldsets_and_subtitle(self):
+        request = self.rf.get("/admin/constance/config/")
+        request.user = self.superuser
+        response = self.options.changelist_view(request, {})
+        self.assertIn("fieldsets", response.context_data)
+        self.assertEqual(response.context_data["fieldsets"], [])
+        self.assertIn("subtitle", response.context_data)
