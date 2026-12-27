@@ -62,12 +62,9 @@ class DatabaseBackend(Backend):
         if not keys:
             return result
         keys = {self.add_prefix(key): key for key in keys}
-        try:
-            stored = self._model._default_manager.filter(key__in=keys)
-            for const in stored:
-                result[keys[const.key]] = loads(const.value)
-        except (OperationalError, ProgrammingError):
-            pass
+        stored = self._model._default_manager.filter(key__in=keys)
+        for const in stored:
+            result[keys[const.key]] = loads(const.value)
         return result
 
     def get(self, key):
@@ -118,11 +115,8 @@ class DatabaseBackend(Backend):
 
         missing_prefixed_keys = [k for k in prefixed_keys_map if prefixed_keys_map[k] not in results]
         if missing_prefixed_keys:
-            try:
-                async for const in self._model._default_manager.filter(key__in=missing_prefixed_keys):
-                    results[prefixed_keys_map[const.key]] = loads(const.value)
-            except (OperationalError, ProgrammingError):
-                pass
+            async for const in self._model._default_manager.filter(key__in=missing_prefixed_keys):
+                results[prefixed_keys_map[const.key]] = loads(const.value)
 
         return results
 
