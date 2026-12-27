@@ -143,6 +143,8 @@ class ConstanceAdmin(admin.ModelAdmin):
                 return HttpResponseRedirect(".")
             messages.add_message(request, messages.ERROR, _("Failed to update live settings."))
         context = {
+            "subtitle": None,
+            "fieldsets": [],
             **self.admin_site.each_context(request),
             **(extra_context or {}),
             "config_values": [],
