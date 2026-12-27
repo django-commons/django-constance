@@ -144,10 +144,10 @@ class ConstanceAdmin(admin.ModelAdmin):
             messages.add_message(request, messages.ERROR, _("Failed to update live settings."))
         context = {
             "subtitle": None,
+            "fieldsets": [],
             **self.admin_site.each_context(request),
             **(extra_context or {}),
             "config_values": [],
-            "fieldsets": [],
             "title": self.model._meta.app_config.verbose_name,
             "app_label": "constance",
             "opts": self.model._meta,
