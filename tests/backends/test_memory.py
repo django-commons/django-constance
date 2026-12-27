@@ -1,4 +1,5 @@
 from threading import Thread
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.test import TransactionTestCase
@@ -23,6 +24,11 @@ class TestMemory(StorageTestsMixin, TestCase):
     def test_mget_empty_keys(self):
         result = self.config._backend.mget([])
         self.assertEqual(result, {})
+
+    @patch.dict(settings.CONFIG, OPTIONAL=(None, "Optional setting", str))
+    def test_reading_none_default_does_not_store_it(self):
+        self.assertIsNone(self.config.OPTIONAL)
+        self.assertNotIn("OPTIONAL", self.config._backend._storage)
 
     def test_config_updated_receiver_can_read_config(self):
         seen = []
@@ -58,6 +64,11 @@ class TestMemoryAsync(TransactionTestCase):
     async def test_aget_returns_none_for_missing_key(self):
         result = await self.config._backend.aget("INT_VALUE")
         self.assertIsNone(result)
+
+    @patch.dict(settings.CONFIG, OPTIONAL=(None, "Optional setting", str))
+    async def test_reading_none_default_does_not_store_it(self):
+        self.assertIsNone(await self.config.OPTIONAL)
+        self.assertNotIn("OPTIONAL", self.config._backend._storage)
 
     async def test_aget_returns_value(self):
         self.config._backend.set("INT_VALUE", 42)
