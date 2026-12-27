@@ -193,7 +193,7 @@ class TestJSONSerialization(TestCase):
             [{"__type__": "x"}],
             {"a": {"__value__": self.date}},
         ):
-        self.assertEqual(data, loads(dumps(data)))
+            self.assertEqual(data, loads(dumps(data)))
 
     def test_dict_discriminator_remains_available_for_custom_types(self):
         # "dict" was a valid custom discriminator before escaped dicts, so
