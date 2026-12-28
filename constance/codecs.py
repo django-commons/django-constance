@@ -15,6 +15,11 @@ from typing import TypeVar
 logger = logging.getLogger(__name__)
 
 DEFAULT_DISCRIMINATOR = "default"
+# Third key marking the escape envelope for plain dicts that contain the
+# reserved "__type__" / "__value__" keys. An object with "__type__" plus
+# extra keys was always rejected by object_hook, so no previously stored
+# value can have this shape and no discriminator (e.g. "dict") is reserved.
+ESCAPED_DICT_KEY = "__escaped_dict__"
 
 
 class JSONEncoder(json.JSONEncoder):
@@ -62,6 +67,15 @@ def _encode_registered(o):
     if isinstance(o, list | tuple):
         return [_encode_registered(v) for v in o]
     if isinstance(o, dict):
+        if "__type__" in o or "__value__" in o:
+            # Escape dicts using the reserved keys as a list of pairs, so
+            # they round-trip instead of being read back as encoded values
+            # (or rejected as invalid objects).
+            return {
+                "__type__": "dict",
+                "__value__": [[k, _encode_registered(v)] for k, v in o.items()],
+                ESCAPED_DICT_KEY: True,
+            }
         return {k: _encode_registered(v) for k, v in o.items()}
     return o
 
@@ -91,6 +105,8 @@ def loads(s, _loads=json.loads, *, first_level=True, **kwargs):
 
 def object_hook(o: dict) -> Any:
     """Hook function to perform custom deserialization."""
+    if o.keys() == {"__type__", "__value__", ESCAPED_DICT_KEY} and o[ESCAPED_DICT_KEY] is True:
+        return dict(o["__value__"])
     if o.keys() == {"__type__", "__value__"}:
         if o["__type__"] == DEFAULT_DISCRIMINATOR:
             return o["__value__"]

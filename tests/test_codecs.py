@@ -179,3 +179,35 @@ class TestJSONSerialization(TestCase):
             ),
         )
         self.assertEqual(data, loads(dumps(data)))
+
+    def test_dict_with_reserved_keys_round_trips(self):
+        # Plain dicts (a supported config type) may contain the keys the
+        # codec uses internally; they must not be mistaken for encoded
+        # values or rejected on load.
+        for data in (
+            {"__type__": "foo", "other": 1},
+            {"__value__": 1},
+            {"__type__": "date", "__value__": "2023-10-05"},
+            {"__type__": "dict", "__value__": [["a", 1]]},
+            {"__type__": "dict", "__value__": [["a", 1]], "__escaped_dict__": True},
+            [{"__type__": "x"}],
+            {"a": {"__value__": self.date}},
+        ):
+            self.assertEqual(data, loads(dumps(data)))
+
+    def test_dict_discriminator_remains_available_for_custom_types(self):
+        # "dict" was a valid custom discriminator before escaped dicts, so
+        # registering it must keep working and previously stored payloads
+        # must still decode through the custom codec.
+        class DictType:
+            def __init__(self, value):
+                self.value = value
+
+        register_type(DictType, "dict", lambda o: o.value, lambda o: DictType(o))
+        stored = loads('{"__type__": "dict", "__value__": "test"}')
+        self.assertIsInstance(stored, DictType)
+        self.assertEqual(stored.value, "test")
+        self.assertEqual(loads(dumps(DictType("test"))).value, "test")
+        # ... while a plain dict using the reserved keys still round-trips.
+        data = {"__type__": "dict", "__value__": [["a", 1]]}
+        self.assertEqual(data, loads(dumps(data)))
