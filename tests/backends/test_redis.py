@@ -8,6 +8,7 @@ from constance import settings
 from constance import signals
 from constance.backends.redisd import RedisBackend
 from constance.base import Config
+from constance.codecs import dumps
 from tests.storage import StorageTestsMixin
 
 
@@ -193,6 +194,36 @@ class TestCachingRedisAsync(TransactionTestCase):
         result = await self.config._backend.amget(["INT_VALUE", "BOOL_VALUE"])
         self.assertEqual(result["INT_VALUE"], 10)
         self.assertEqual(result["BOOL_VALUE"], True)
+
+    async def test_amget_skips_cached_missing_keys(self):
+        # A previous get() of a key that is not in Redis caches None for it.
+        self.assertIsNone(self.config._backend.get("MISSING_KEY"))
+
+        result = await self.config._backend.amget(["MISSING_KEY"])
+        self.assertEqual(result, {})
+        self.assertEqual(result, self.config._backend.mget(["MISSING_KEY"]))
+
+    async def test_config_amget_uses_default_for_cached_missing_keys(self):
+        self.assertIsNone(self.config._backend.get("INT_VALUE"))
+
+        result = await self.config.amget(["INT_VALUE"])
+        self.assertEqual(result, {"INT_VALUE": 1})
+
+    async def test_amget_skips_stored_none_on_cold_and_warm_cache(self):
+        self.config._backend._rd.set(self.config._backend.add_prefix("INT_VALUE"), dumps(None))
+
+        # cold cache: the value is fetched from Redis
+        self.assertEqual(await self.config._backend.amget(["INT_VALUE"]), {})
+        self.assertIn("INT_VALUE", self.config._backend._cache)
+        # warm cache: the value comes from the local cache
+        self.assertEqual(await self.config._backend.amget(["INT_VALUE"]), {})
+        self.assertEqual(self.config._backend.mget(["INT_VALUE"]), {})
+
+    async def test_config_amget_uses_default_for_stored_none(self):
+        self.config._backend._rd.set(self.config._backend.add_prefix("INT_VALUE"), dumps(None))
+
+        self.assertEqual(await self.config.amget(["INT_VALUE"]), {"INT_VALUE": 1})
+        self.assertEqual(await self.config.amget(["INT_VALUE"]), {"INT_VALUE": 1})
 
     async def test_amget_refreshes_expired_keys(self):
         from time import monotonic

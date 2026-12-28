@@ -199,7 +199,10 @@ class CachingRedisBackend(RedisBackend):
         for key in keys:
             value = self._cache.get(key, self._sentinel)
             if value is not self._sentinel and not self._has_expired(value):
-                results[key] = value[1]
+                # A cached None means the key is not stored in Redis; leave it
+                # out of the result, like mget() does.
+                if value[1] is not None:
+                    results[key] = value[1]
             else:
                 missing_keys.append(key)
 
@@ -211,7 +214,8 @@ class CachingRedisBackend(RedisBackend):
                 for key in missing_keys:
                     value = self._cache.get(key, self._sentinel)
                     if value is not self._sentinel and not self._has_expired(value):
-                        results[key] = value[1]
+                        if value[1] is not None:
+                            results[key] = value[1]
                     else:
                         still_missing.append(key)
 
@@ -219,6 +223,7 @@ class CachingRedisBackend(RedisBackend):
                     fetched = await super().amget(still_missing)
                     for key, value in fetched.items():
                         self._cache_value(key, value)
-                        results[key] = value
+                        if value is not None:
+                            results[key] = value
 
         return results
