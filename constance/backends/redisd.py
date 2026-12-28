@@ -223,6 +223,7 @@ class CachingRedisBackend(RedisBackend):
                     fetched = await super().amget(still_missing)
                     for key, value in fetched.items():
                         self._cache_value(key, value)
-                        results[key] = value
+                        if value is not None:
+                            results[key] = value
 
         return results
