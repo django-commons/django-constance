@@ -1,3 +1,6 @@
+from unittest import mock
+
+from django.db import OperationalError
 from django.test import TestCase
 from django.test import TransactionTestCase
 
@@ -215,3 +218,55 @@ class TestDatabaseWithCacheAsync(TransactionTestCase):
         result = await self.config._backend.amget(["INT_VALUE", "BOOL_VALUE"])
         self.assertEqual(result["INT_VALUE"], 10)
         self.assertEqual(result["BOOL_VALUE"], True)
+
+
+def fail_bulk_reads(model):
+    """Make the ``key__in`` query used by mget/amget fail like a lost connection."""
+    queryset = model._default_manager.all()
+    return mock.patch.object(
+        type(queryset),
+        "_fetch_all",
+        side_effect=OperationalError("server closed the connection unexpectedly"),
+    )
+
+
+class TestDatabaseBulkReadErrors(TestCase):
+    def setUp(self):
+        self.old_backend = settings.BACKEND
+        settings.BACKEND = "constance.backends.database.DatabaseBackend"
+        self.config = Config()
+
+    def tearDown(self):
+        settings.BACKEND = self.old_backend
+
+    def test_mget_raises_database_errors(self):
+        self.config.INT_VALUE = 42
+        with fail_bulk_reads(self.config._backend._model), self.assertRaises(OperationalError):
+            self.config._backend.mget(["INT_VALUE"])
+
+    def test_get_values_raises_database_errors(self):
+        from constance import utils
+
+        self.config.INT_VALUE = 42
+        # utils.get_values() reads through its own LazyConfig, so point it at this backend.
+        with (
+            mock.patch.object(utils, "config", self.config),
+            fail_bulk_reads(self.config._backend._model),
+            self.assertRaises(OperationalError),
+        ):
+            utils.get_values()
+
+
+class TestDatabaseBulkReadErrorsAsync(TransactionTestCase):
+    def setUp(self):
+        self.old_backend = settings.BACKEND
+        settings.BACKEND = "constance.backends.database.DatabaseBackend"
+        self.config = Config()
+
+    def tearDown(self):
+        settings.BACKEND = self.old_backend
+
+    async def test_amget_raises_database_errors(self):
+        await self.config._backend.aset("INT_VALUE", 42)
+        with fail_bulk_reads(self.config._backend._model), self.assertRaises(OperationalError):
+            await self.config._backend.amget(["INT_VALUE"])
