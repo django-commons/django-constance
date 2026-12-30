@@ -64,7 +64,11 @@ def _encode_registered(o):
     if codec:
         discriminator, encoder = codec
         return _as(discriminator, _encode_registered(encoder(o)))
-    if isinstance(o, list | tuple):
+    if isinstance(o, tuple):
+        # Tuples get their own discriminator so they do not come back as
+        # lists; a codec registered for tuple (checked above) still wins.
+        return _as("tuple", [_encode_registered(v) for v in o])
+    if isinstance(o, list):
         return [_encode_registered(v) for v in o]
     if isinstance(o, dict):
         if "__type__" in o or "__value__" in o:
@@ -111,9 +115,11 @@ def object_hook(o: dict) -> Any:
         if o["__type__"] == DEFAULT_DISCRIMINATOR:
             return o["__value__"]
         codec = _codecs.get(o["__type__"])
-        if not codec:
-            raise ValueError(f"Unsupported type: {o['__type__']}")
-        return codec[1](o["__value__"])
+        if codec:
+            return codec[1](o["__value__"])
+        if o["__type__"] == "tuple":
+            return tuple(o["__value__"])
+        raise ValueError(f"Unsupported type: {o['__type__']}")
     if "__type__" not in o and "__value__" not in o:
         return o
     logger.error("Cannot deserialize object: %s", o)

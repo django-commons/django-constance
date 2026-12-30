@@ -67,6 +67,16 @@ class TestJSONSerialization(TestCase):
         ):
             self.assertEqual(t, loads(dumps(t)))
 
+    def test_tuple_round_trips_as_tuple(self):
+        for value in ((1, 2), ("a",), (), {"key": (1, 2)}, [(1, 2)], ((1, 2), (3,))):
+            back = loads(dumps(value))
+            self.assertEqual(back, value)
+            self.assertIs(type(back), type(value))
+        self.assertEqual(loads(dumps({"key": (1, 2)}))["key"], (1, 2))
+        # A plain dict that looks like an encoded tuple stays a dict.
+        lookalike = {"__type__": "tuple", "__value__": [1, 2]}
+        self.assertEqual(loads(dumps(lookalike)), lookalike)
+
     def test_invalid_deserialization(self):
         with self.assertRaisesRegex(ValueError, "Expecting value"):
             loads("THIS_IS_NOT_RIGHT")
