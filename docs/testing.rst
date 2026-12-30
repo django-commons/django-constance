@@ -107,6 +107,9 @@ If you want to use override as a context manager or decorator, consider using
     def test_override_context_manager():
         ...
 
+The pytest decorator also supports ``async def`` tests. The override stays
+active until the test returns or raises an exception.
+
 Pytest fixture as function or method parameter.
 
 .. note:: No import needed as fixture is available globally.

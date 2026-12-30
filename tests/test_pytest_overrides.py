@@ -1,9 +1,11 @@
+import asyncio
 import unittest
 from unittest.mock import patch
 
 try:
     import pytest
     from asgiref.sync import async_to_sync
+    from asgiref.sync import iscoroutinefunction
 
     from constance import config
     from constance.backends.database import DatabaseBackend
@@ -80,6 +82,28 @@ try:
         with patch.object(config, "_backend", DatabaseBackend()):
             with pytest.raises(ValueError, match="test failure"):
                 async_to_sync(override_and_raise)()
+            assert config.BOOL_VALUE is True
+
+    def test_async_func_decorator():
+        @override_config(BOOL_VALUE=False)
+        async def decorated():
+            await asyncio.sleep(0)
+            return await config.BOOL_VALUE
+
+        assert async_to_sync(decorated)() is False
+        assert iscoroutinefunction(decorated)
+        assert config.BOOL_VALUE is True
+
+    @pytest.mark.django_db
+    def test_async_func_decorator_restores_after_exception():
+        @override_config(BOOL_VALUE=False)
+        async def decorated():
+            assert await config.BOOL_VALUE is False
+            raise ValueError("test failure")
+
+        with patch.object(config, "_backend", DatabaseBackend()):
+            with pytest.raises(ValueError, match="test failure"):
+                async_to_sync(decorated)()
             assert config.BOOL_VALUE is True
 
     @override_config(BOOL_VALUE=False)

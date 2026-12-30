@@ -5,8 +5,10 @@ Inspired by https://github.com/pytest-dev/pytest-django/.
 """
 
 from contextlib import ContextDecorator
+from functools import wraps
 
 import pytest
+from asgiref.sync import iscoroutinefunction
 
 from constance import config as constance_config
 
@@ -54,6 +56,17 @@ class override_config(AsyncContextManagerMixin, ContextDecorator):
     def __init__(self, **kwargs):
         self._to_override = kwargs.copy()
         self._original_values = {}
+
+    def __call__(self, func):
+        if not iscoroutinefunction(func):
+            return super().__call__(func)
+
+        @wraps(func)
+        async def inner(*args, **kwargs):
+            async with type(self)(**self._to_override):
+                return await func(*args, **kwargs)
+
+        return inner
 
     def __enter__(self):
         self.enable()
