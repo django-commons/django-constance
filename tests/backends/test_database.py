@@ -19,6 +19,31 @@ class TestDatabase(StorageTestsMixin, TestCase):
         settings.BACKEND = "constance.backends.database.DatabaseBackend"
         super().setUp()
 
+    def test_read_does_not_reset_a_concurrent_write(self):
+        backend = self.config._backend
+        get = backend.get
+        saved_value = False
+
+        def read_then_write(key):
+            value = get(key)
+            backend.set(key, saved_value)
+            return value
+
+        with (
+            mock.patch.object(backend, "get", side_effect=read_then_write),
+            mock.patch.object(config_updated, "send", wraps=config_updated.send) as updated,
+        ):
+            self.assertIs(self.config.BOOL_VALUE, saved_value)
+
+        self.assertIs(backend.get("BOOL_VALUE"), saved_value)
+        updated.assert_called_once()
+
+    def test_default_survives_an_unavailable_database_on_initialization(self):
+        queryset = type(Constance.objects.all())
+        with mock.patch.object(queryset, "get", side_effect=OperationalError):
+            self.assertEqual(self.config.INT_VALUE, 1)
+        self.assertFalse(Constance.objects.exists())
+
     def test_database_queries(self):
         # Read and set to default value
         with self.assertNumQueries(5):
@@ -136,6 +161,20 @@ class TestDatabaseAsync(TransactionTestCase):
 
     def tearDown(self):
         settings.BACKEND = self.old_backend
+
+    async def test_async_read_does_not_reset_a_concurrent_write(self):
+        backend = self.config._backend
+        aget = backend.aget
+
+        async def read_then_write(key):
+            value = await aget(key)
+            await backend.aset(key, 42)
+            return value
+
+        with mock.patch.object(backend, "aget", side_effect=read_then_write):
+            self.assertEqual(await self.config.INT_VALUE, 42)
+
+        self.assertEqual(await backend.aget("INT_VALUE"), 42)
 
     async def test_aget_returns_none_for_missing_key(self):
         result = await self.config._backend.aget("INT_VALUE")
