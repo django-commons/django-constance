@@ -26,7 +26,7 @@ def _set_constance_value(key, value):
         # a single argument is one choice, an empty one selects nothing
         value = [value]
 
-    clean_value = field.clean(field.to_python(value))
+    clean_value = field.clean(value)
     setattr(config, key, clean_value)
 
 

@@ -7,6 +7,7 @@ from unittest import mock
 from django.conf import settings
 from django.core.management import CommandError
 from django.core.management import call_command
+from django.forms import JSONField
 from django.test import TransactionTestCase
 from django.test import override_settings
 from django.utils import timezone
@@ -71,6 +72,13 @@ class CliTestCase(TransactionTestCase):
         if settings.USE_TZ:
             expected = timezone.make_aware(expected)
         self.assertEqual(config.DATETIME_VALUE, expected)
+
+    @mock.patch.dict(FIELDS, {"array": (JSONField, {"required": False}), "json": (JSONField, {"required": False})})
+    def test_set_empty_json_collections(self):
+        for key, value, expected in (("LIST_VALUE", "[]", []), ("JSON_VALUE", "{}", {})):
+            with self.subTest(key=key):
+                call_command("constance", "set", key, value, stdout=self.out)
+                self.assertEqual(getattr(config, key), expected)
 
     def test_get_invalid_name(self):
         self.assertRaisesMessage(
