@@ -96,11 +96,16 @@ def loads(s, _loads=json.loads, *, first_level=True, **kwargs):
     """Deserialize json string to object."""
     if first_level:
         return _loads(s, object_hook=object_hook, **kwargs)
-    if isinstance(s, dict) and "__type__" not in s and "__value__" not in s:
-        return {k: loads(v, first_level=False) for k, v in s.items()}
+    # ``s`` is an already-parsed structure: decode any encoded values nested
+    # in it, innermost first, and return plain scalars unchanged.
+    if isinstance(s, dict):
+        decoded = {k: loads(v, first_level=False) for k, v in s.items()}
+        if "__type__" in decoded or "__value__" in decoded:
+            return object_hook(decoded)
+        return decoded
     if isinstance(s, list):
-        return list(loads(v, first_level=False) for v in s)
-    return _loads(s, object_hook=object_hook, **kwargs)
+        return [loads(v, first_level=False) for v in s]
+    return s
 
 
 def object_hook(o: dict) -> Any:
