@@ -75,6 +75,22 @@ class TestJSONSerialization(TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported type"):
             loads('{"__type__": "THIS_IS_NOT_RIGHT", "__value__": "test"}')
 
+    def test_loads_already_parsed_structure(self):
+        # With first_level=False the input is already parsed, so plain
+        # scalars are returned as-is instead of being fed to json.loads.
+        self.assertEqual(loads({"a": 1, "b": None, "c": "hello"}, first_level=False), {"a": 1, "b": None, "c": "hello"})
+        self.assertEqual(loads([1, 2.5, True, "x"], first_level=False), [1, 2.5, True, "x"])
+        self.assertEqual(loads("hello", first_level=False), "hello")
+        # Encoded values nested in the structure are still decoded.
+        self.assertEqual(
+            loads({"when": {"__type__": "date", "__value__": "2023-10-05"}}, first_level=False),
+            {"when": self.date},
+        )
+        self.assertEqual(
+            loads({"__type__": "default", "__value__": {"a": 1}}, first_level=False),
+            {"a": 1},
+        )
+
     def test_handles_unknown_type(self):
         class UnknownType:
             pass
