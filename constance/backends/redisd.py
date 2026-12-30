@@ -72,12 +72,14 @@ class RedisBackend(Backend):
         return None
 
     def mget(self, keys):
+        keys = tuple(keys or ())
         if not keys:
             return {}
         prefixed_keys = [self.add_prefix(key) for key in keys]
         return {key: loads(value) for key, value in zip(keys, self._rd.mget(prefixed_keys), strict=False) if value}
 
     async def amget(self, keys):
+        keys = tuple(keys or ())
         if not keys:
             return {}
         self._check_async_support()

@@ -29,6 +29,12 @@ class TestRedis(StorageTestsMixin, TestCase):
         result = self.config._backend.mget([])
         self.assertEqual(result, {})
 
+    def test_mget_key_iterator(self):
+        self.config.INT_VALUE = 42
+        self.config.BOOL_VALUE = False
+        result = self.config._backend.mget(iter(["BOOL_VALUE", "MISSING_KEY", "INT_VALUE"]))
+        self.assertEqual(result, {"BOOL_VALUE": False, "INT_VALUE": 42})
+
 
 class TestCachingRedis(TestRedis):
     _BACKEND = "constance.backends.redisd.CachingRedisBackend"
@@ -92,6 +98,17 @@ class TestRedisAsync(TransactionTestCase):
         self.config._backend.set("INT_VALUE", 10)
         result = await self.config._backend.amget(["INT_VALUE", "MISSING_KEY"])
         self.assertEqual(result, {"INT_VALUE": 10})
+
+    async def test_amget_key_iterator(self):
+        await self.config.aset("INT_VALUE", 42)
+        await self.config.aset("BOOL_VALUE", value=False)
+        result = await self.config._backend.amget(iter(["BOOL_VALUE", "MISSING_KEY", "INT_VALUE"]))
+        self.assertEqual(result, {"BOOL_VALUE": False, "INT_VALUE": 42})
+
+    async def test_config_amget_keeps_defaults_for_key_iterators(self):
+        await self.config.aset("INT_VALUE", 42)
+        result = await self.config.amget(iter(["INT_VALUE", "BOOL_VALUE"]))
+        self.assertEqual(result, {"INT_VALUE": 42, "BOOL_VALUE": True})
 
 
 class TestCachingRedisAsync(TransactionTestCase):

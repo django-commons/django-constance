@@ -174,6 +174,8 @@ class Config:
         await self._backend.aset(key, value)
 
     async def amget(self, keys):
+        # The backend may consume an iterator before we look up defaults.
+        keys = tuple(keys)
         backend_values = await self._backend.amget(keys)
         # Merge with defaults like utils.get_values_for_keys
         default_initial = {name: settings.CONFIG[name][0] for name in keys if name in settings.CONFIG}
