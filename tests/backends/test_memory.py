@@ -49,6 +49,19 @@ class TestMemory(StorageTestsMixin, TestCase):
         self.assertFalse(thread.is_alive(), "config_updated receiver deadlocked reading config")
         self.assertEqual(seen, ["Hello world"])
 
+    def test_mutable_values_are_copied_on_set_and_get(self):
+        value = {"items": [1]}
+        self.config._backend.set("DICT_VALUE", value)
+        value["items"].append(2)
+        self.assertEqual(self.config._backend.get("DICT_VALUE"), {"items": [1]})
+
+        returned = self.config._backend.get("DICT_VALUE")
+        returned["items"].append(3)
+        self.assertEqual(self.config._backend.get("DICT_VALUE"), {"items": [1]})
+        self.assertEqual(
+            self.config._backend.mget(["DICT_VALUE"]), {"DICT_VALUE": {"items": [1]}}
+        )
+
 
 class TestMemoryAsync(TransactionTestCase):
     def setUp(self):
