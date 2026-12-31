@@ -165,7 +165,11 @@ class DatabaseBackend(Backend):
             old_value = None
 
         if self._cache:
-            self._cache.set(prefixed_key, value)
+            if overwrite:
+                self._cache.set(prefixed_key, value)
+            else:
+                # Keep a newer value cached by another writer since the default was saved.
+                self._cache.add(prefixed_key, value)
 
         signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
         return value

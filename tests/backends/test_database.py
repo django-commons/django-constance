@@ -83,6 +83,23 @@ class TestDatabaseWithCache(StorageTestsMixin, TestCase):
         with self.assertNumQueries(3):
             self.config.INT_VALUE = 15
 
+    def test_default_does_not_replace_a_newer_cached_value(self):
+        backend = self.config._backend
+        queryset = type(Constance.objects.all())
+        create = queryset.create
+
+        def create_then_write(*args, **kwargs):
+            row = create(*args, **kwargs)
+            # Another request saves the setting before the default is cached.
+            backend.set("INT_VALUE", 42)
+            return row
+
+        with mock.patch.object(queryset, "create", autospec=True, side_effect=create_then_write):
+            self.config.INT_VALUE  # noqa: B018
+
+        self.assertEqual(backend.mget(["INT_VALUE"]), {"INT_VALUE": 42})
+        self.assertEqual(backend.get("INT_VALUE"), 42)
+
     def tearDown(self):
         settings.BACKEND = self.old_backend
         settings.DATABASE_CACHE_BACKEND = self.old_cache_backend
