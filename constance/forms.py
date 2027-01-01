@@ -121,7 +121,12 @@ class ConstanceForm(forms.Form):
                 kwargs["disabled"] = True
             self.fields[name] = field_class(label=name, **kwargs)
 
-            version_hash.update(smart_bytes(initial.get(name, "")))
+            name_bytes = smart_bytes(name)
+            value_bytes = smart_bytes(initial.get(name, ""))
+            version_hash.update(f"{len(name_bytes)}:".encode("ascii"))
+            version_hash.update(name_bytes)
+            version_hash.update(f"{len(value_bytes)}:".encode("ascii"))
+            version_hash.update(value_bytes)
         self.initial["version"] = version_hash.hexdigest()
 
     def save(self):

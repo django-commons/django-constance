@@ -36,3 +36,29 @@ class TestForm(TestCase):
 
         self.assertTrue(read_only_form.fields["INT_VALUE"].disabled)
         self.assertFalse(editable_form.fields["INT_VALUE"].disabled)
+
+    @mock.patch(
+        "constance.settings.CONFIG",
+        {
+            "SITE_NAME": ("", "site name"),
+            "TAGLINE": ("", "tagline"),
+        },
+    )
+    def test_version_distinguishes_values_with_same_concatenation(self):
+        original = ConstanceForm(initial={"SITE_NAME": "ab", "TAGLINE": "c"})
+        same = ConstanceForm(initial={"SITE_NAME": "ab", "TAGLINE": "c"})
+        changed = ConstanceForm(initial={"SITE_NAME": "a", "TAGLINE": "bc"})
+
+        self.assertEqual(original.initial["version"], same.initial["version"])
+        self.assertNotEqual(original.initial["version"], changed.initial["version"])
+
+        data = {
+            "SITE_NAME": "ab",
+            "TAGLINE": "c",
+            "version": original.initial["version"],
+        }
+        with mock.patch("constance.settings.CONFIG_FIELDSETS", None):
+            self.assertTrue(ConstanceForm(initial=original.initial, data=data).is_valid())
+            stale = ConstanceForm(initial={"SITE_NAME": "a", "TAGLINE": "bc"}, data=data)
+            self.assertFalse(stale.is_valid())
+            self.assertIn("version", stale.errors)
