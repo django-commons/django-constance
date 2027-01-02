@@ -121,6 +121,18 @@ class DatabaseBackend(Backend):
         return results
 
     def set(self, key, value):
+        self._set(key, value, overwrite=True)
+
+    def set_default(self, key, value):
+        """Return the value already stored on the write database, or initialize it."""
+        return self._set(key, value, overwrite=False)
+
+    async def aset_default(self, key, value):
+        from asgiref.sync import sync_to_async
+
+        return await sync_to_async(self.set_default, thread_sensitive=True)(key, value)
+
+    def _set(self, key, value, *, overwrite):
         prefixed_key = self.add_prefix(key)
         created = False
         queryset = self._model._default_manager.all()
@@ -132,7 +144,7 @@ class DatabaseBackend(Backend):
             constance = queryset.get(key=prefixed_key)
         except (OperationalError, ProgrammingError):
             # database is not created, noop
-            return
+            return value
         except self._model.DoesNotExist:
             try:
                 with transaction.atomic(using=queryset.db):
@@ -144,15 +156,23 @@ class DatabaseBackend(Backend):
 
         if not created:
             old_value = loads(constance.value)
+            # A writer may have populated the key since the initial read missed.
+            if not overwrite and old_value is not None:
+                return old_value
             constance.value = dumps(value)
             constance.save(update_fields=["value"])
         else:
             old_value = None
 
         if self._cache:
-            self._cache.set(prefixed_key, value)
+            if overwrite:
+                self._cache.set(prefixed_key, value)
+            else:
+                # Keep a newer value cached by another writer since the default was saved.
+                self._cache.add(prefixed_key, value)
 
         signals.config_updated.send(sender=config, key=key, old_value=old_value, new_value=value)
+        return value
 
     async def aset(self, key, value):
         from asgiref.sync import sync_to_async
