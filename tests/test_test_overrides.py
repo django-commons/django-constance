@@ -161,6 +161,24 @@ class OverrideConfigContextManagerTestCase(TestCase):
             self.assertEqual(config.STRING_VALUE, "overridden")
         self.assertEqual(config.STRING_VALUE, "stored")
 
+    def test_restores_values_when_override_fails(self):
+        for options in ({"UNKNOWN": 1}, {"STRING_VALUE": object()}):
+            with self.subTest(options=options):
+                with self.assertRaises((AttributeError, TypeError)), override_config(BOOL_VALUE=False, **options):
+                    pass
+                self.assertTrue(config.BOOL_VALUE)
+
+    def test_class_decorator_restores_values_when_override_fails(self):
+        @override_config(BOOL_VALUE=False, STRING_VALUE=object())
+        class DecoratedTestCase(TestCase):
+            def test_method(self):
+                pass
+
+        result = TestResult()
+        DecoratedTestCase("test_method")(result)
+        self.assertEqual(len(result.errors), 1)
+        self.assertTrue(config.BOOL_VALUE)
+
     def test_restores_values_in_event_loop_with_redis_backend(self):
         self.addCleanup(setattr, config, "STRING_VALUE", config.STRING_VALUE)
         config.STRING_VALUE = "stored"

@@ -123,7 +123,11 @@ class override_config(AsyncContextManagerMixin, override_settings):
             self.original_values[config_key] = resolve_value(getattr(config, config_key))
 
         # Update config with the overridden values
-        self.unpack_values(self.options)
+        try:
+            self.unpack_values(self.options)
+        except BaseException:  # the override is not active, so nothing else calls disable()
+            self.disable()
+            raise
 
     def disable(self):
         """Set original values to the config."""

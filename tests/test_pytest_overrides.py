@@ -60,6 +60,12 @@ try:
         with override_config(BOOL_VALUE=False):
             assert not config.BOOL_VALUE
 
+    @pytest.mark.parametrize("options", [{"UNKNOWN": 1}, {"STRING_VALUE": object()}])
+    def test_restores_values_when_override_fails(options):
+        with pytest.raises((AttributeError, TypeError)), override_config(BOOL_VALUE=False, **options):
+            pass
+        assert config.BOOL_VALUE is True
+
     def test_context_manager_in_event_loop_restores_value():
         """Ensure `override_config` restores the value when used inside a coroutine."""
 

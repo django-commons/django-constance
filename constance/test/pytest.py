@@ -44,9 +44,14 @@ class override_config(AsyncContextManagerMixin, ContextDecorator):
 
     def enable(self):
         """Store original config values and set overridden values."""
-        for key, value in self._to_override.items():
+        for key in self._to_override:
             self._original_values[key] = resolve_value(getattr(constance_config, key))
-            setattr(constance_config, key, value)
+        try:
+            for key, value in self._to_override.items():
+                setattr(constance_config, key, value)
+        except BaseException:  # the override is not active, so nothing else calls disable()
+            self.disable()
+            raise
 
     def disable(self):
         """Set original values to the config."""
